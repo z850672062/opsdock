@@ -546,3 +546,202 @@ class TopologyOut(ORMModel):
     created_at: datetime
     updated_at: datetime
     updated_by: str | None
+
+
+# ---------- inspection ----------
+
+CredentialTypeLiteral = Literal["ssh_password", "ssh_key", "snmp_v2c", "snmp_v3"]
+TargetTypeLiteral = Literal["url", "port", "server_ssh", "netdev_snmp", "netdev_ssh"]
+CheckStatusLiteral = Literal["OK", "WARN", "FAIL", "ERROR"]
+
+
+class CredentialIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    type: CredentialTypeLiteral
+    username: str = Field(default="", max_length=64)
+    secret: str = Field(default="", max_length=16384)
+    passphrase: str = Field(default="", max_length=1024)
+    extra: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("name")
+    @classmethod
+    def _v_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("凭据名称不能为空")
+        return v
+
+
+class CredentialUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    username: str | None = Field(default=None, max_length=64)
+    secret: str | None = Field(default=None, max_length=16384)
+    passphrase: str | None = Field(default=None, max_length=1024)
+    extra: dict[str, Any] | None = None
+
+
+class CredentialOut(BaseModel):
+    id: int
+    name: str
+    type: str
+    username: str
+    secret_set: bool
+    passphrase_set: bool
+    extra: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+
+class TargetIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    type: TargetTypeLiteral
+    host: str = Field(default="", max_length=512)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    link_id: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    credential_id: int | None = None
+    enabled: bool = True
+    config: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("name")
+    @classmethod
+    def _v_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("目标名称不能为空")
+        return v
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _v_tags(cls, v: Any) -> list[str]:
+        return _normalize_tags(v)
+
+
+class TargetUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    type: TargetTypeLiteral | None = None
+    host: str | None = Field(default=None, max_length=512)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    link_id: int | None = None
+    tags: list[str] | None = None
+    credential_id: int | None = None
+    enabled: bool | None = None
+    config: dict[str, Any] | None = None
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _v_tags(cls, v: Any) -> list[str] | None:
+        if v is None:
+            return None
+        return _normalize_tags(v)
+
+
+class TargetOut(ORMModel):
+    id: int
+    name: str
+    type: str
+    host: str
+    port: int | None
+    link_id: int | None
+    tags: list[str]
+    credential_id: int | None
+    enabled: bool
+    config: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ScheduleIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    cron: str = Field(min_length=1, max_length=64)
+    scope: dict[str, Any] = Field(default_factory=lambda: {"type": "all"})
+    enabled: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def _v_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("任务名称不能为空")
+        return v
+
+
+class ScheduleUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    cron: str | None = Field(default=None, min_length=1, max_length=64)
+    scope: dict[str, Any] | None = None
+    enabled: bool | None = None
+
+
+class ScheduleOut(ORMModel):
+    id: int
+    name: str
+    cron: str
+    scope: dict[str, Any]
+    enabled: bool
+    last_run_at: datetime | None
+    next_run_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class RunCreateIn(BaseModel):
+    scope: dict[str, Any] = Field(default_factory=lambda: {"type": "all"})
+    trigger_type: Literal["manual", "api", "ai"] = "manual"
+
+
+class ResultOut(ORMModel):
+    id: int
+    target_id: int | None
+    target_name: str
+    target_type: str
+    check_key: str
+    check_label: str
+    status: str
+    value: dict[str, Any] | None
+    message: str
+    duration_ms: int
+
+
+class CheckResultOut(BaseModel):
+    check_key: str
+    check_label: str
+    status: str
+    value: dict[str, Any] | None = None
+    message: str = ""
+    duration_ms: int = 0
+
+
+class RunOut(ORMModel):
+    id: int
+    trigger_type: str
+    trigger_ref: str
+    scope: dict[str, Any]
+    status: str
+    started_at: datetime
+    finished_at: datetime | None
+    summary: dict[str, Any]
+    operator_name: str
+
+
+class RunDetailOut(RunOut):
+    results: list[ResultOut] = Field(default_factory=list)
+
+
+class OverviewOut(BaseModel):
+    targets_total: int
+    targets_enabled: int
+    credentials_total: int
+    schedules_total: int
+    schedules_enabled: int
+    running_runs: int
+    last_run: RunOut | None = None
+
+
+class CredentialTestOut(BaseModel):
+    ok: bool
+    message: str
+
+
+class TargetTestOut(BaseModel):
+    results: list[CheckResultOut]

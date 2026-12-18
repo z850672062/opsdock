@@ -17,6 +17,7 @@ from .models import Setting, User
 from .routers import audit as audit_router
 from .routers import auth as auth_router
 from .routers import commands as commands_router
+from .routers import inspection as inspection_router
 from .routers import links as links_router
 from .routers import settings as settings_router
 from .routers import system as system_router
@@ -57,8 +58,13 @@ async def lifespan(_app: FastAPI):
             log.info("Seeded %d built-in command templates", seeded)
     finally:
         db.close()
+    from .services.scheduler import start_scheduler, stop_scheduler
+    start_scheduler()
     log.info("OpsDock %s started (data dir: %s)", settings.version, settings.data_path)
-    yield
+    try:
+        yield
+    finally:
+        stop_scheduler()
 
 
 app = FastAPI(
@@ -97,6 +103,7 @@ API_PREFIX = "/api/v1"
 app.include_router(auth_router.router, prefix=API_PREFIX)
 app.include_router(commands_router.router, prefix=API_PREFIX)
 app.include_router(links_router.router, prefix=API_PREFIX)
+app.include_router(inspection_router.router, prefix=API_PREFIX)
 app.include_router(tools_router.router, prefix=API_PREFIX)
 app.include_router(settings_router.router, prefix=API_PREFIX)
 app.include_router(audit_router.router, prefix=API_PREFIX)

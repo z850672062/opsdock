@@ -344,3 +344,122 @@ export const topologyApi = {
   importTopology: (data: unknown) => api<TopologyItem>('/topologies/import', { body: { data } }),
   exportUrl: (id: number) => `/api/v1/topologies/${id}/export`,
 };
+
+// ---------- inspection ----------
+
+export type CredentialType = 'ssh_password' | 'ssh_key' | 'snmp_v2c' | 'snmp_v3';
+export type TargetType = 'url' | 'port' | 'server_ssh' | 'netdev_snmp' | 'netdev_ssh';
+
+export interface CredentialItem {
+  id: number;
+  name: string;
+  type: CredentialType;
+  username: string;
+  secret_set: boolean;
+  passphrase_set: boolean;
+  extra: Record<string, any>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TargetItem {
+  id: number;
+  name: string;
+  type: TargetType;
+  host: string;
+  port: number | null;
+  link_id: number | null;
+  tags: string[];
+  credential_id: number | null;
+  enabled: boolean;
+  config: Record<string, any>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScheduleItem {
+  id: number;
+  name: string;
+  cron: string;
+  scope: Record<string, any>;
+  enabled: boolean;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RunSummary {
+  total_targets?: number;
+  completed_targets?: number;
+  targets?: { ok: number; warn: number; fail: number; error: number };
+  checks?: { ok: number; warn: number; fail: number; error: number };
+  [key: string]: any;
+}
+
+export interface RunItem {
+  id: number;
+  trigger_type: string;
+  trigger_ref: string;
+  scope: Record<string, any>;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  summary: RunSummary;
+  operator_name: string;
+}
+
+export interface CheckResultItem {
+  id?: number;
+  target_id?: number | null;
+  target_name?: string;
+  target_type?: string;
+  check_key: string;
+  check_label: string;
+  status: 'OK' | 'WARN' | 'FAIL' | 'ERROR' | string;
+  value: any;
+  message: string;
+  duration_ms: number;
+}
+
+export interface RunDetail extends RunItem {
+  results: CheckResultItem[];
+}
+
+export interface InspectionOverview {
+  targets_total: number;
+  targets_enabled: number;
+  credentials_total: number;
+  schedules_total: number;
+  schedules_enabled: number;
+  running_runs: number;
+  last_run: RunItem | null;
+}
+
+export const credentialApi = {
+  list: () => api<CredentialItem[]>('/credentials'),
+  create: (payload: Record<string, unknown>) => api<CredentialItem>('/credentials', { body: payload }),
+  update: (id: number, payload: Record<string, unknown>) =>
+    api<CredentialItem>(`/credentials/${id}`, { method: 'PATCH', body: payload }),
+  remove: (id: number) => api<{ ok: boolean }>(`/credentials/${id}`, { method: 'DELETE' }),
+  test: (id: number) => api<{ ok: boolean; message: string }>(`/credentials/${id}/test`, { method: 'POST', body: {} }),
+};
+
+export const inspectionApi = {
+  overview: () => api<InspectionOverview>('/inspection/overview'),
+  targets: (params: Record<string, unknown> = {}) => api<TargetItem[]>('/inspection/targets', { query: params }),
+  createTarget: (payload: Record<string, unknown>) => api<TargetItem>('/inspection/targets', { body: payload }),
+  updateTarget: (id: number, payload: Record<string, unknown>) =>
+    api<TargetItem>(`/inspection/targets/${id}`, { method: 'PATCH', body: payload }),
+  removeTarget: (id: number) => api<{ ok: boolean }>(`/inspection/targets/${id}`, { method: 'DELETE' }),
+  testTarget: (id: number) => api<{ results: CheckResultItem[] }>(`/inspection/targets/${id}/test`, { method: 'POST', body: {} }),
+  runs: (limit = 50) => api<RunItem[]>('/inspection/runs', { query: { limit } }),
+  run: (id: number) => api<RunDetail>(`/inspection/runs/${id}`),
+  createRun: (scope: Record<string, unknown>) => api<RunDetail>('/inspection/runs', { body: { scope } }),
+  reportUrl: (id: number, format: 'html' | 'xlsx') => `/api/v1/inspection/runs/${id}/report?format=${format}`,
+  schedules: () => api<ScheduleItem[]>('/inspection/schedules'),
+  createSchedule: (payload: Record<string, unknown>) => api<ScheduleItem>('/inspection/schedules', { body: payload }),
+  updateSchedule: (id: number, payload: Record<string, unknown>) =>
+    api<ScheduleItem>(`/inspection/schedules/${id}`, { method: 'PATCH', body: payload }),
+  removeSchedule: (id: number) => api<{ ok: boolean }>(`/inspection/schedules/${id}`, { method: 'DELETE' }),
+};
