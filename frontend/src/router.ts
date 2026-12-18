@@ -11,7 +11,8 @@ const router = createRouter({
       children: [
         { path: '', name: 'home', component: () => import('./views/HomeView.vue') },
         { path: 'tools', name: 'tools', component: () => import('./views/ToolsView.vue') },
-        { path: 'topology', name: 'topology', component: () => import('./views/ComingSoonView.vue') },
+        { path: 'topology', name: 'topology', component: () => import('./views/TopologyListView.vue') },
+        { path: 'topology/:id', name: 'topology-editor', component: () => import('./views/TopologyEditorView.vue') },
         { path: 'commands', name: 'commands', component: () => import('./views/CommandsView.vue') },
         { path: 'commands/manage', name: 'command-manage', component: () => import('./views/CommandManageView.vue') },
         { path: 'commands/templates/:id', name: 'command-generate', component: () => import('./views/CommandGenerateView.vue') },

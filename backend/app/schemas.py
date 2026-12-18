@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ORMModel(BaseModel):
@@ -452,3 +452,97 @@ class TemplateImportOut(BaseModel):
     created: int = 0
     updated: int = 0
     skipped: int = 0
+
+
+# ---------- topology ----------
+
+class TopologyNode(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    type: str = Field(default="switch", max_length=24)
+    name: str = Field(default="", max_length=128)
+    vendor: str = Field(default="", max_length=24)
+    model: str = Field(default="", max_length=64)
+    mgmt_ip: str = Field(default="", max_length=64)
+    link_id: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    notes: str = Field(default="", max_length=1000)
+    x: float = 0
+    y: float = 0
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _v_tags(cls, v: Any) -> list[str]:
+        return _normalize_tags(v)
+
+
+class TopologyEdge(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    source: str = Field(min_length=1, max_length=64)
+    target: str = Field(min_length=1, max_length=64)
+    source_port: str = Field(default="", max_length=64)
+    target_port: str = Field(default="", max_length=64)
+    bandwidth: str = Field(default="", max_length=32)
+    description: str = Field(default="", max_length=256)
+    label: str = Field(default="", max_length=64)
+    agg_group: str = Field(default="", max_length=32)
+    color: str = Field(default="", max_length=16)
+    dashed: bool = False
+    width: float = Field(default=1.6, ge=0.5, le=8)
+
+
+class TopologyData(BaseModel):
+    version: int = 1
+    nodes: list[TopologyNode] = Field(default_factory=list)
+    edges: list[TopologyEdge] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_refs(self) -> "TopologyData":
+        ids = [n.id for n in self.nodes]
+        if len(ids) != len(set(ids)):
+            raise ValueError("节点 id 不能重复")
+        edge_ids = [e.id for e in self.edges]
+        if len(edge_ids) != len(set(edge_ids)):
+            raise ValueError("连线 id 不能重复")
+        id_set = set(ids)
+        for e in self.edges:
+            if e.source not in id_set or e.target not in id_set:
+                raise ValueError("连线引用了不存在的节点")
+            if e.source == e.target:
+                raise ValueError("连线不能连接同一个节点")
+        return self
+
+
+class TopologyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    description: str = Field(default="", max_length=512)
+    data: TopologyData | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _v_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("拓扑名称不能为空")
+        return v
+
+
+class TopologyUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    description: str | None = Field(default=None, max_length=512)
+    data: TopologyData | None = None
+    version: int | None = None
+
+
+class TopologyImportIn(BaseModel):
+    data: Any
+
+
+class TopologyOut(ORMModel):
+    id: int
+    name: str
+    description: str
+    data: dict[str, Any]
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str | None

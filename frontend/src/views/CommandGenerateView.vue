@@ -214,6 +214,31 @@ async function load() {
   try {
     tpl.value = await commandApi.get(Number(route.params.id));
     initForm();
+    const pf = route.query.prefill;
+    if (typeof pf === 'string' && pf) {
+      try {
+        const data = JSON.parse(pf);
+        for (const p of tpl.value.params) {
+          if (!(p.key in data)) continue;
+          const v = data[p.key];
+          if (p.type === 'number') {
+            const n = Number(v);
+            if (!Number.isNaN(n)) form[p.key] = n;
+          } else if (p.type === 'switch') {
+            form[p.key] = !!v;
+          } else if (p.type === 'select') {
+            const allowed = (p.options || []).map((o) => String(typeof o === 'object' ? o.value : o));
+            if (allowed.includes(String(v))) form[p.key] = String(v);
+          } else {
+            form[p.key] = String(v);
+          }
+        }
+        await generate();
+        return;
+      } catch {
+        /* ignore bad prefill */
+      }
+    }
     const hid = route.query.history;
     if (hid) {
       try {

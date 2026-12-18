@@ -20,6 +20,7 @@ from .routers import commands as commands_router
 from .routers import links as links_router
 from .routers import settings as settings_router
 from .routers import system as system_router
+from .routers import topology as topology_router
 from .routers import tools as tools_router
 from .security import hash_password
 from .services.settings_store import DEFAULTS, set_setting
@@ -100,6 +101,7 @@ app.include_router(tools_router.router, prefix=API_PREFIX)
 app.include_router(settings_router.router, prefix=API_PREFIX)
 app.include_router(audit_router.router, prefix=API_PREFIX)
 app.include_router(system_router.router, prefix=API_PREFIX)
+app.include_router(topology_router.router, prefix=API_PREFIX)
 
 
 def _mount_frontend() -> None:

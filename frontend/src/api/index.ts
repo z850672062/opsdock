@@ -283,3 +283,64 @@ export const commandApi = {
   },
   exportUrl: (scope: 'custom' | 'all' = 'custom') => `/api/v1/command-templates/export?scope=${scope}`,
 };
+
+// ---------- topology ----------
+
+export interface TopologyNodeItem {
+  id: string;
+  type: string;
+  name: string;
+  vendor: string;
+  model: string;
+  mgmt_ip: string;
+  link_id: number | null;
+  tags: string[];
+  notes: string;
+  x: number;
+  y: number;
+}
+
+export interface TopologyEdgeItem {
+  id: string;
+  source: string;
+  target: string;
+  source_port: string;
+  target_port: string;
+  bandwidth: string;
+  description: string;
+  label: string;
+  agg_group: string;
+  color: string;
+  dashed: boolean;
+  width: number;
+}
+
+export interface TopologyDataPayload {
+  version: number;
+  nodes: TopologyNodeItem[];
+  edges: TopologyEdgeItem[];
+}
+
+export interface TopologyItem {
+  id: number;
+  name: string;
+  description: string;
+  data: TopologyDataPayload;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  updated_by: string | null;
+}
+
+export const topologyApi = {
+  list: () => api<TopologyItem[]>('/topologies'),
+  get: (id: number) => api<TopologyItem>(`/topologies/${id}`),
+  create: (payload: { name: string; description?: string; data?: TopologyDataPayload }) =>
+    api<TopologyItem>('/topologies', { body: payload }),
+  update: (id: number, payload: Record<string, unknown>) =>
+    api<TopologyItem>(`/topologies/${id}`, { method: 'PATCH', body: payload }),
+  remove: (id: number) => api<{ ok: boolean }>(`/topologies/${id}`, { method: 'DELETE' }),
+  duplicate: (id: number) => api<TopologyItem>(`/topologies/${id}/duplicate`, { method: 'POST', body: {} }),
+  importTopology: (data: unknown) => api<TopologyItem>('/topologies/import', { body: { data } }),
+  exportUrl: (id: number) => `/api/v1/topologies/${id}/export`,
+};
