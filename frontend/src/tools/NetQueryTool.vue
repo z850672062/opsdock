@@ -1,7 +1,7 @@
 <template>
   <div class="tool-form">
     <n-tabs v-model:value="tab" type="line" size="small">
-      <n-tab-pane name="dns" tab="DNS 查询">
+      <n-tab-pane key="dns" name="dns" tab="DNS 查询">
         <div class="tool-form">
           <div class="tool-row">
             <n-input v-model:value="dns.host" placeholder="域名，如 example.com" style="max-width: 300px" @keyup.enter="runDns" />
@@ -17,7 +17,7 @@
         </div>
       </n-tab-pane>
 
-      <n-tab-pane name="tcp" tab="TCP 端口检测">
+      <n-tab-pane key="tcp" name="tcp" tab="TCP 端口检测">
         <div class="tool-form">
           <div class="tool-row">
             <n-input v-model:value="tcp.host" placeholder="主机名或 IP，如 10.0.0.10" style="max-width: 300px" @keyup.enter="runTcp" />
@@ -33,7 +33,7 @@
         </div>
       </n-tab-pane>
 
-      <n-tab-pane name="ssl" tab="SSL 证书查看">
+      <n-tab-pane key="ssl" name="ssl" tab="SSL 证书查看">
         <div class="tool-form">
           <div class="tool-row">
             <n-input v-model:value="ssl.host" placeholder="域名，如 example.com" style="max-width: 300px" @keyup.enter="runSsl" />
@@ -61,7 +61,7 @@
         </div>
       </n-tab-pane>
 
-      <n-tab-pane name="http" tab="HTTP 头检查">
+      <n-tab-pane key="http" name="http" tab="HTTP 头检查">
         <div class="tool-form">
           <div class="tool-row">
             <n-input v-model:value="http.url" placeholder="URL，如 https://example.com" style="max-width: 380px" @keyup.enter="runHttp" />
