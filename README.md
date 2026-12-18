@@ -42,6 +42,7 @@ docker compose up -d --build
 
 - 先检查 Docker Desktop → Settings → Resources → Proxies：若设置了不可用的代理，改为 Off 或可用的本地代理；或在 Docker Engine 配置里加 `registry-mirrors`。
 - 也可以把镜像和包源换成国内镜像：复制 `.env.example` 为 `.env`，取消文件末尾“构建镜像时的网络选项”几行的注释后再 `docker compose up -d --build`。
+- 若 `docker pull hello-world` 正常，但 `docker compose up --build` 报 `failed to fetch anonymous token ... auth.docker.io`（BuildKit 没走代理）：先手动拉好基础镜像 `docker pull node:22-alpine` 与 `docker pull python:3.12-slim`，再在 `.env` 里配置国内 npm / pip 源，然后重新构建即可。
 
 > 正式部署建议显式设置随机长字符串 `OPSDOCK_SECRET_KEY` 并单独备份；若留空，系统会自动生成 `data/secret.key`。主密钥丢失将导致后续加密凭据不可恢复。
 > 本项目定位为内网 / 自托管工具，如需跨网访问请通过 Nginx / Caddy 反代并启用 HTTPS。
