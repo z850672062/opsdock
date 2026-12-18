@@ -1,0 +1,16 @@
+services:
+  opsdock:
+    build: .
+    image: opsdock/opsdock:latest
+    container_name: opsdock
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      - OPSDOCK_TZ=Asia/Shanghai
+      # 生产环境建议显式设置加密/签名主密钥（随机长字符串），并妥善备份：
+      # - OPSDOCK_SECRET_KEY=please-change-to-a-long-random-string
+      # 可选：首次启动的管理员口令；不设置则在首次访问页面时设置
+      # - OPSDOCK_ADMIN_PASSCODE=
+    restart: unless-stopped

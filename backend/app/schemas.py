@@ -1,0 +1,317 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class ORMModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+def _clean_url(v: str | None) -> str | None:
+    if v is None:
+        return None
+    v = v.strip()
+    if not v:
+        return None
+    if len(v) > 2048:
+        raise ValueError("URL 过长（最多 2048 字符）")
+    low = v.lower()
+    if not (low.startswith("http://") or low.startswith("https://")):
+        raise ValueError("URL 需以 http:// 或 https:// 开头")
+    return v
+
+
+def _normalize_tags(v: Any) -> list[str]:
+    if v is None:
+        return []
+    if isinstance(v, str):
+        v = [part for part in v.replace("，", ",").split(",")]
+    out: list[str] = []
+    for item in v:
+        t = str(item).strip()[:24]
+        if t and t not in out:
+            out.append(t)
+    return out[:10]
+
+
+# ---------- auth ----------
+
+class AuthStatusOut(BaseModel):
+    initialized: bool
+    site_name: str = "OpsDock"
+    version: str = "0.1.0"
+
+
+class PasscodeIn(BaseModel):
+    passcode: str = Field(min_length=6, max_length=64)
+
+
+class ChangePasscodeIn(BaseModel):
+    old_passcode: str = Field(min_length=1, max_length=64)
+    new_passcode: str = Field(min_length=6, max_length=64)
+
+
+class UserOut(ORMModel):
+    id: int
+    username: str
+    display_name: str
+    role: str
+
+
+# ---------- settings ----------
+
+class SettingsOut(BaseModel):
+    site_name: str
+    timezone: str
+    theme: str
+    version: str
+
+
+class SettingsPatch(BaseModel):
+    site_name: str | None = Field(default=None, min_length=1, max_length=64)
+    timezone: str | None = Field(default=None, max_length=64)
+    theme: Literal["light", "dark", "system"] | None = None
+
+
+# ---------- categories & links ----------
+
+class CategoryIn(BaseModel):
+    scope: Literal["link", "tool"] = "link"
+    name: str = Field(min_length=1, max_length=64)
+    parent_id: int | None = None
+    sort_order: int | None = None
+
+
+class CategoryUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    parent_id: int | None = None
+    sort_order: int | None = None
+
+
+class CategoryOut(ORMModel):
+    id: int
+    scope: str
+    name: str
+    parent_id: int | None
+    sort_order: int
+
+
+class LinkIn(BaseModel):
+    kind: Literal["portal", "tool"] = "portal"
+    category_id: int | None = None
+    name: str = Field(min_length=1, max_length=128)
+    url: str
+    url_internal: str | None = None
+    url_external: str | None = None
+    description: str = Field(default="", max_length=512)
+    tags: list[str] = Field(default_factory=list)
+    icon_type: Literal["auto", "custom", "none"] = "auto"
+    icon_url: str | None = None
+    is_pinned: bool = False
+    sort_order: int | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _v_url(cls, v: str) -> str:
+        cleaned = _clean_url(v)
+        if not cleaned:
+            raise ValueError("URL 不能为空")
+        return cleaned
+
+    @field_validator("url_internal", "url_external")
+    @classmethod
+    def _v_optional_url(cls, v: str | None) -> str | None:
+        return _clean_url(v)
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _v_tags(cls, v: Any) -> list[str]:
+        return _normalize_tags(v)
+
+
+class LinkUpdate(BaseModel):
+    category_id: int | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    url: str | None = None
+    url_internal: str | None = None
+    url_external: str | None = None
+    description: str | None = Field(default=None, max_length=512)
+    tags: list[str] | None = None
+    icon_type: Literal["auto", "custom", "none"] | None = None
+    icon_url: str | None = None
+    is_pinned: bool | None = None
+    sort_order: int | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _v_url(cls, v: str | None) -> str | None:
+        return _clean_url(v)
+
+    @field_validator("url_internal", "url_external")
+    @classmethod
+    def _v_optional_url(cls, v: str | None) -> str | None:
+        return _clean_url(v)
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _v_tags(cls, v: Any) -> list[str] | None:
+        if v is None:
+            return None
+        return _normalize_tags(v)
+
+
+class LinkOut(ORMModel):
+    id: int
+    kind: str
+    category_id: int | None
+    name: str
+    url: str
+    url_internal: str | None
+    url_external: str | None
+    description: str
+    tags: list[str]
+    icon_type: str
+    icon_url: str | None
+    sort_order: int
+    is_pinned: bool
+    click_count: int
+    last_accessed_at: datetime | None
+    status: str
+    status_checked_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ReorderItem(BaseModel):
+    id: int
+    sort_order: int
+    category_id: int | None = None
+
+
+class ReorderIn(BaseModel):
+    items: list[ReorderItem]
+
+
+class ImportJsonIn(BaseModel):
+    data: dict[str, Any]
+    mode: Literal["merge", "replace"] = "merge"
+
+
+class ImportResultOut(BaseModel):
+    categories_created: int = 0
+    links_created: int = 0
+    links_skipped: int = 0
+
+
+class BookmarkPreviewItem(BaseModel):
+    index: int
+    title: str
+    url: str
+    folder: str
+    exists: bool
+
+
+class BookmarkPreviewOut(BaseModel):
+    items: list[BookmarkPreviewItem]
+    total: int
+    skipped: int
+
+
+class BookmarkImportOut(BaseModel):
+    categories_created: int = 0
+    links_created: int = 0
+    links_skipped: int = 0
+
+
+# ---------- audit ----------
+
+class AuditOut(ORMModel):
+    id: int
+    ts: datetime
+    username: str | None
+    source: str
+    action: str
+    resource_type: str | None
+    resource_id: str | None
+    summary: str
+    result: str
+
+
+class AuditPageOut(BaseModel):
+    items: list[AuditOut]
+    total: int
+    page: int
+    page_size: int
+
+
+# ---------- network tools ----------
+
+class DnsIn(BaseModel):
+    host: str = Field(min_length=1, max_length=253)
+    record_type: Literal["A", "AAAA", "CNAME", "MX", "TXT", "NS"] = "A"
+
+
+class DnsOut(BaseModel):
+    records: list[str]
+    elapsed_ms: int
+
+
+class TcpCheckIn(BaseModel):
+    host: str = Field(min_length=1, max_length=253)
+    port: int = Field(ge=1, le=65535)
+    timeout: float = Field(default=5.0, ge=0.5, le=30)
+
+
+class TcpCheckOut(BaseModel):
+    ok: bool
+    latency_ms: int | None = None
+    error: str | None = None
+
+
+class SslCertIn(BaseModel):
+    host: str = Field(min_length=1, max_length=253)
+    port: int = Field(default=443, ge=1, le=65535)
+    timeout: float = Field(default=6.0, ge=0.5, le=30)
+
+
+class SslCertOut(BaseModel):
+    subject: dict[str, str]
+    issuer: dict[str, str]
+    not_before: str
+    not_after: str
+    days_remaining: int
+    san: list[str]
+    serial: str
+
+
+class HttpHeadIn(BaseModel):
+    url: str
+    method: Literal["GET", "HEAD"] = "GET"
+    timeout: float = Field(default=8.0, ge=1, le=30)
+
+    @field_validator("url")
+    @classmethod
+    def _v_url(cls, v: str) -> str:
+        cleaned = _clean_url(v)
+        if not cleaned:
+            raise ValueError("URL 不能为空")
+        return cleaned
+
+
+class HttpHeadOut(BaseModel):
+    status_code: int
+    final_url: str
+    redirects: int
+    elapsed_ms: int
+    headers: dict[str, str]
+
+
+class SystemInfoOut(BaseModel):
+    version: str
+    links: int
+    tools: int
+    categories: int
+    audits: int

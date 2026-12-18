@@ -1,0 +1,120 @@
+# OpsDock（运维码头）
+
+> 把散落的运维平台、工具和设备，停靠到一个工作台。
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Status](https://img.shields.io/badge/status-M1%20done-brightgreen)
+
+OpsDock 是一个面向个人与小型团队的**开源自托管运维统一工作台**：一个界面搞定平台入口导航、常用小工具、网络拓扑、设备命令生成、一键巡检，以及能通过工具调用操作系统的 AI 助手。
+
+- 中文界面 · Docker 一键部署 · 数据全部保存在自己的机器上 · MIT 开源
+- 产品需求文档见 [`docs/PRD.md`](docs/PRD.md)
+
+## 当前进度
+
+| 里程碑 | 内容 | 状态 |
+| --- | --- | --- |
+| M1 基座与导航 | 登录 / 设置 / 审计、链接导航、书签导入导出、工具箱（内置小工具 + 自定义外链） | ✅ 已完成（v0.1.0） |
+| M2 命令生成器 | 模板库、参数表单、带注释配置、AI 兜底生成 | 计划中 |
+| M3 网络拓扑 | 拖拽画布、状态叠加、拓扑 → 生成配置 | 计划中 |
+| M4 一键巡检 | URL / 端口 / SSH / SNMP 巡检、定时任务、HTML/Excel 报告 | 计划中 |
+| M5 AI 助手 | OpenAI 兼容模型、工具调用、写操作确认 + 审计 | 计划中 |
+| M6 收尾发布 | 备份恢复、验收、文档、v1.0.0 | 计划中 |
+
+## 快速开始（Docker）
+
+```bash
+# 1. 准备数据目录（首次启动页面会引导设置管理员口令）
+cp .env.example .env        # 可选：修改时区、端口、主密钥等
+
+# 2. 构建并启动（首次构建需要几分钟）
+docker compose up -d --build
+
+# 3. 浏览器打开
+#    http://localhost:8080
+```
+
+- 首次打开会提示**初始化管理员口令**（至少 6 位）。
+- 数据保存在 `./data`（SQLite 数据库、上传的图标、缓存与备份）。
+- 如需更改配置：编辑 `.env` 后 `docker compose up -d`；所有变量见 [`.env.example`](.env.example)。
+
+> 正式部署建议显式设置随机长字符串 `OPSDOCK_SECRET_KEY` 并单独备份；若留空，系统会自动生成 `data/secret.key`。主密钥丢失将导致后续加密凭据不可恢复。
+> 本项目定位为内网 / 自托管工具，如需跨网访问请通过 Nginx / Caddy 反代并启用 HTTPS。
+
+### 不用 Docker 的开发模式
+
+```bash
+# 后端（Python 3.10+，推荐 3.12）
+cd backend
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8080
+
+# 前端（另开终端，Node 20+）
+cd frontend
+npm install
+npm run dev        # http://localhost:5173 ，/api 代理到 8080
+```
+
+## M1 已实现功能
+
+### 链接导航（导航台 `/`）
+- 分类（两级）管理：新增 / 重命名 / 排序 / 删除（链接自动移入“未分类”）
+- 链接 CRUD：名称、URL、内网 / 外网双地址、描述、标签、分类、置顶、图标（自动获取 favicon / 自定义 URL / 上传 / 字母兜底）
+- 搜索（名称 / URL / 描述 / 标签；按 `/` 聚焦），按分类 / 标签筛选
+- 最近访问与点击统计、置顶区
+- 状态灯位（显示链接最近一次巡检状态，巡检接入见 M4）
+- 拖拽排序、跨分类拖动
+- 浏览器书签 HTML 导入（预览、去重、按书签文件夹建分类）、JSON 导入 / 导出
+- 顶部“内网 / 外网”模式切换（本机记忆）
+
+### 工具箱（`/tools`）
+内置 17+ 小工具（本地计算类不上传数据）：
+
+- 网络计算：子网 / CIDR 计算器、VLSM 子网划分、进制转换、掩码 / 前缀互转
+- 网络查询（后端发起）：DNS 查询、TCP 端口检测、SSL 证书查看、HTTP 响应头检查
+- 编解码 / 格式：JSON 格式化与校验、文本 Diff、Base64 / URL 编解码、时间戳转换、正则测试、Hash（MD5 / SHA-1 / SHA-256）、JWT 解析、UUID / 随机密码
+- 运维速查：Cron 表达式解析与下次执行时间、常用端口速查表
+- 自定义外链工具：新增 / 编辑 / 删除 / 点击跳转
+
+### 系统
+- 首次初始化管理员口令；口令登录、退出、修改口令；登录失败限流（5 次 / 5 分钟）
+- 系统设置：站点名称、时区、默认主题（亮 / 暗 / 跟随系统）；数据备份下载（zip）
+- 审计日志：登录、链接 / 分类写操作、导入、设置变更、备份等记录，可按动作筛选分页
+- 健康检查接口：`GET /api/v1/health`
+
+> 拓扑 `/topology`、命令生成器 `/commands`、一键巡检 `/inspection`、AI 助手 `/ai` 当前为占位页，按里程碑计划交付。
+
+## 技术栈
+
+- 前端：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Naive UI
+- 后端：Python 3.12 + FastAPI + SQLAlchemy 2 + Pydantic v2 + SQLite（WAL，`DATABASE_URL` 可切 PostgreSQL）
+- 部署：Docker 多阶段构建，单容器同时提供前端静态页面与 `/api`
+
+## 目录结构
+
+```
+opsdock/
+├── backend/                 # FastAPI 后端
+│   ├── app/
+│   │   ├── routers/         # auth / links / tools / settings / audit / system
+│   │   ├── services/        # 书签解析、链接导入导出、设置存储
+│   │   ├── models.py        # SQLAlchemy 模型
+│   │   ├── schemas.py       # Pydantic 模型
+│   │   ├── security.py      # 口令哈希、会话令牌
+│   │   └── main.py          # 应用入口 + 静态资源托管
+│   └── tests/               # pytest
+├── frontend/                # Vue 3 SPA
+│   └── src/{views,tools,components,layouts,stores,api,utils}
+├── docs/PRD.md              # 产品需求文档
+├── Dockerfile / docker-compose.yml
+├── LICENSE (MIT) · THIRD_PARTY_NOTICES.md · CONTRIBUTING.md · SECURITY.md · CHANGELOG.md
+```
+
+## 参与贡献
+
+欢迎 Issue 与 PR！请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`SECURITY.md`](SECURITY.md)。
+新增依赖请确认许可证与 MIT 兼容，并更新 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 OpsDock contributors

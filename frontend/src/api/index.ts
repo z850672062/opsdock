@@ -1,0 +1,201 @@
+import { api } from './http';
+
+export interface AuthStatus {
+  initialized: boolean;
+  site_name: string;
+  version: string;
+}
+
+export interface User {
+  id: number;
+  username: string;
+  display_name: string;
+  role: string;
+}
+
+export interface SettingsInfo {
+  site_name: string;
+  timezone: string;
+  theme: string;
+  version: string;
+}
+
+export interface Category {
+  id: number;
+  scope: 'link' | 'tool';
+  name: string;
+  parent_id: number | null;
+  sort_order: number;
+}
+
+export interface LinkItem {
+  id: number;
+  kind: 'portal' | 'tool';
+  category_id: number | null;
+  name: string;
+  url: string;
+  url_internal: string | null;
+  url_external: string | null;
+  description: string;
+  tags: string[];
+  icon_type: 'auto' | 'custom' | 'none';
+  icon_url: string | null;
+  sort_order: number;
+  is_pinned: boolean;
+  click_count: number;
+  last_accessed_at: string | null;
+  status: string;
+  status_checked_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuditItem {
+  id: number;
+  ts: string;
+  username: string | null;
+  source: string;
+  action: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  summary: string;
+  result: string;
+}
+
+export interface AuditPage {
+  items: AuditItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface SystemInfo {
+  version: string;
+  links: number;
+  tools: number;
+  categories: number;
+  audits: number;
+}
+
+export interface ImportResult {
+  categories_created: number;
+  links_created: number;
+  links_skipped: number;
+}
+
+export interface BookmarkPreviewItem {
+  index: number;
+  title: string;
+  url: string;
+  folder: string;
+  exists: boolean;
+}
+
+export interface BookmarkPreview {
+  items: BookmarkPreviewItem[];
+  total: number;
+  skipped: number;
+}
+
+export interface DnsResult {
+  records: string[];
+  elapsed_ms: number;
+}
+
+export interface TcpResult {
+  ok: boolean;
+  latency_ms: number | null;
+  error: string | null;
+}
+
+export interface SslResult {
+  subject: Record<string, string>;
+  issuer: Record<string, string>;
+  not_before: string;
+  not_after: string;
+  days_remaining: number;
+  san: string[];
+  serial: string;
+}
+
+export interface HttpResult {
+  status_code: number;
+  final_url: string;
+  redirects: number;
+  elapsed_ms: number;
+  headers: Record<string, string>;
+}
+
+export const authApi = {
+  status: () => api<AuthStatus>('/auth/status'),
+  init: (passcode: string) => api<User>('/auth/init', { body: { passcode } }),
+  login: (passcode: string) => api<User>('/auth/login', { body: { passcode } }),
+  logout: () => api<{ ok: boolean }>('/auth/logout', { method: 'POST', body: {} }),
+  me: () => api<User>('/auth/me'),
+  changePasscode: (old_passcode: string, new_passcode: string) =>
+    api<User>('/auth/change-passcode', { body: { old_passcode, new_passcode } }),
+};
+
+export const settingsApi = {
+  get: () => api<SettingsInfo>('/settings'),
+  patch: (payload: Partial<Pick<SettingsInfo, 'site_name' | 'timezone' | 'theme'>>) =>
+    api<SettingsInfo>('/settings', { method: 'PATCH', body: payload }),
+};
+
+export const categoriesApi = {
+  list: (scope?: 'link' | 'tool') => api<Category[]>('/categories', { query: { scope } }),
+  create: (payload: { scope: 'link' | 'tool'; name: string; parent_id?: number | null }) =>
+    api<Category>('/categories', { body: payload }),
+  update: (id: number, payload: { name?: string; parent_id?: number | null; sort_order?: number }) =>
+    api<Category>(`/categories/${id}`, { method: 'PATCH', body: payload }),
+  remove: (id: number) => api<{ ok: boolean }>(`/categories/${id}`, { method: 'DELETE' }),
+};
+
+export const linksApi = {
+  list: (params: Record<string, unknown> = {}) => api<LinkItem[]>('/links', { query: params }),
+  create: (payload: Record<string, unknown>) => api<LinkItem>('/links', { body: payload }),
+  update: (id: number, payload: Record<string, unknown>) =>
+    api<LinkItem>(`/links/${id}`, { method: 'PATCH', body: payload }),
+  remove: (id: number) => api<{ ok: boolean }>(`/links/${id}`, { method: 'DELETE' }),
+  click: (id: number) => api<{ ok: boolean }>(`/links/${id}/click`, { method: 'POST', body: {} }),
+  reorder: (items: Array<{ id: number; sort_order: number; category_id?: number | null }>) =>
+    api<{ ok: boolean; updated: number }>('/links/reorder', { body: { items } }),
+  uploadIcon: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api<{ url: string }>('/links/upload-icon', { form });
+  },
+  importJson: (data: unknown, mode: 'merge' | 'replace') =>
+    api<ImportResult>('/links/import/json', { body: { data, mode } }),
+  exportUrl: '/api/v1/links/export',
+  previewBookmarks: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api<BookmarkPreview>('/links/import/bookmarks/preview', { form });
+  },
+  importBookmarks: (file: File, opts: { selected: string; mode: 'folders' | 'category'; categoryId?: number | null }) => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('selected', opts.selected);
+    form.append('mode', opts.mode);
+    if (opts.categoryId != null) form.append('category_id', String(opts.categoryId));
+    return api<ImportResult>('/links/import/bookmarks', { form });
+  },
+};
+
+export const auditApi = {
+  list: (params: Record<string, unknown> = {}) => api<AuditPage>('/audit-logs', { query: params }),
+};
+
+export const systemApi = {
+  info: () => api<SystemInfo>('/system/info'),
+  backupUrl: '/api/v1/system/backup',
+};
+
+export const toolsApi = {
+  dns: (host: string, record_type: string) => api<DnsResult>('/tools/dns', { body: { host, record_type } }),
+  tcp: (host: string, port: number) => api<TcpResult>('/tools/tcp-check', { body: { host, port } }),
+  ssl: (host: string, port = 443) => api<SslResult>('/tools/ssl-cert', { body: { host, port } }),
+  httpHead: (url: string, method: 'GET' | 'HEAD' = 'GET') =>
+    api<HttpResult>('/tools/http-head', { body: { url, method } }),
+};

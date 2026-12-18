@@ -1,0 +1,40 @@
+import { createRouter, createWebHistory } from 'vue-router';
+import { useAuthStore } from './stores/auth';
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
+    {
+      path: '/',
+      component: () => import('./layouts/AppLayout.vue'),
+      children: [
+        { path: '', name: 'home', component: () => import('./views/HomeView.vue') },
+        { path: 'tools', name: 'tools', component: () => import('./views/ToolsView.vue') },
+        { path: 'topology', name: 'topology', component: () => import('./views/ComingSoonView.vue') },
+        { path: 'commands', name: 'commands', component: () => import('./views/ComingSoonView.vue') },
+        { path: 'inspection', name: 'inspection', component: () => import('./views/ComingSoonView.vue') },
+        { path: 'ai', name: 'ai', component: () => import('./views/ComingSoonView.vue') },
+        { path: 'settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
+        { path: 'audit', name: 'audit', component: () => import('./views/AuditView.vue') },
+      ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+});
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore();
+  if (!auth.loaded) {
+    await auth.refresh();
+  }
+  if (!to.meta.public && !auth.user) {
+    return { name: 'login', query: to.fullPath && to.fullPath !== '/' ? { redirect: to.fullPath } : undefined };
+  }
+  if (to.name === 'login' && auth.user) {
+    return { name: 'home' };
+  }
+  return true;
+});
+
+export default router;
