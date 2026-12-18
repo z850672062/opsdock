@@ -10,8 +10,14 @@ export const NODE_TYPES: NodeTypeMeta[] = [
   { value: 'switch', label: '交换机', short: '交', color: '#2f6fed' },
   { value: 'firewall', label: '防火墙', short: '防', color: '#d97706' },
   { value: 'server', label: '服务器', short: '服', color: '#7c3aed' },
+  { value: 'storage', label: '存储/NAS', short: '存', color: '#0d9488' },
   { value: 'terminal', label: '终端', short: '端', color: '#0891b2' },
-  { value: 'cloud', label: '云 / 互联网', short: '云', color: '#64748b' },
+  { value: 'ap', label: '无线 AP', short: 'AP', color: '#16a34a' },
+  { value: 'phone', label: 'IP 电话', short: '话', color: '#db2777' },
+  { value: 'camera', label: '摄像头', short: '摄', color: '#334155' },
+  { value: 'printer', label: '打印机', short: '印', color: '#6b7280' },
+  { value: 'ups', label: 'UPS 电源', short: '电', color: '#ca8a04' },
+  { value: 'cloud', label: '云/互联网', short: '云', color: '#64748b' },
   { value: 'custom', label: '自定义', short: '设', color: '#475569' },
 ];
 

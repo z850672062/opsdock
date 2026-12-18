@@ -132,6 +132,11 @@
             </g>
           </svg>
           <div class="zoom-indicator muted">{{ Math.round(zoom * 100) }}%</div>
+          <div v-if="usedTypes.length" class="legend">
+            <span v-for="t in usedTypes" :key="t.value" class="legend-item">
+              <i :style="{ background: t.color }"></i>{{ t.label }}
+            </span>
+          </div>
         </div>
 
         <aside class="side-panel card-surface props">
@@ -446,6 +451,19 @@ async function forceOverwrite() {
 function truncate(text: string, max: number) {
   return text.length > max ? text.slice(0, Math.max(1, max - 1)) + '…' : text;
 }
+const usedTypes = computed(() => {
+  const seen = new Set<string>();
+  const out = [] as ReturnType<typeof nodeTypeMeta>[];
+  for (const n of doc.nodes) {
+    const meta = nodeTypeMeta(n.type);
+    if (!seen.has(meta.value)) {
+      seen.add(meta.value);
+      out.push(meta);
+    }
+  }
+  return out;
+});
+
 function iconHtml(type: string) {
   return TOPO_ICON_SVG[type] || TOPO_ICON_SVG.custom || '';
 }
@@ -1035,28 +1053,35 @@ onBeforeRouteLeave(async () => {
 .save-status.err { color: #d03050; background: rgba(208, 48, 80, .12); }
 .overlay-switch { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .conflict-bar { padding: 8px 14px; }
-.editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 196px minmax(0, 1fr) 296px; gap: 10px; }
+.editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 238px minmax(0, 1fr) 296px; gap: 10px; }
 .side-panel { padding: 12px; overflow: auto; min-height: 0; }
 .panel-title { font-size: 12.5px; font-weight: 700; margin-bottom: 8px; letter-spacing: .3px; }
 .panel-tip { font-size: 12px; line-height: 1.6; margin-top: 8px; }
-.palette { display: flex; flex-direction: column; gap: 6px; }
+.palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .palette-btn {
-  display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px;
+  display: flex; align-items: center; gap: 6px; padding: 6px 6px; border-radius: 8px;
   border: 1px solid var(--od-border); background: var(--od-card); color: var(--od-text);
-  font-size: 13px; cursor: pointer; text-align: left;
+  font-size: 12px; cursor: pointer; text-align: left; white-space: nowrap; min-width: 0;
 }
 .palette-btn:hover { border-color: var(--od-primary); }
 .pal-dot {
-  width: 24px; height: 24px; border-radius: 50%; color: #fff;
+  width: 22px; height: 22px; border-radius: 50%; color: #fff;
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-.pal-dot :deep(svg) { width: 15px; height: 15px; display: block; }
+.pal-dot :deep(svg) { width: 13px; height: 13px; display: block; }
 .node-ico { pointer-events: none; }
 .tips { margin: 0; padding-left: 16px; font-size: 12px; line-height: 1.8; }
 .canvas-wrap { position: relative; overflow: hidden; min-height: 0; }
 .canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
 .canvas.panning { cursor: grabbing; }
 .zoom-indicator { position: absolute; right: 10px; bottom: 8px; font-size: 11px; pointer-events: none; }
+.legend {
+  position: absolute; left: 10px; bottom: 8px; max-width: 72%; display: flex; flex-wrap: wrap; gap: 3px 10px;
+  padding: 4px 10px; border-radius: 8px; border: 1px solid var(--od-border); background: var(--od-card);
+  font-size: 11px; opacity: .95; pointer-events: none;
+}
+.legend-item { display: inline-flex; align-items: center; gap: 4px; }
+.legend-item i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .node { cursor: move; }
 .node-box { fill: var(--od-card); stroke: var(--od-border); stroke-width: 1.2; }
 .node:hover .node-box { stroke: var(--od-primary); stroke-width: 1.8; }

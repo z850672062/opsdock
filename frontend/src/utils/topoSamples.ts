@@ -49,6 +49,8 @@ export function sampleDc() {
       n('d_tor', 'switch', 'TOR 接入交换机', 360, 390, { vendor: 'ruijie', model: 'RG-S5750', mgmt_ip: '172.16.0.2', tags: ['接入'] }),
       n('d_srv', 'server', '数据库服务器', 600, 390, { mgmt_ip: '172.16.10.10' }),
       n('d_term', 'terminal', '管理终端', 120, 390),
+      n('d_cam', 'camera', '监控摄像头', 600, 500, { mgmt_ip: '172.16.10.21', tags: ['安防'] }),
+      n('d_phone', 'phone', 'IP 电话', 120, 500, { mgmt_ip: '172.16.10.31' }),
     ],
     edges: [
       e('de1', 'd_cloud', 'd_fw', { source_port: 'eth0', target_port: 'GE0/0', bandwidth: '1G' }),
@@ -56,6 +58,8 @@ export function sampleDc() {
       e('de3', 'd_core', 'd_tor', { source_port: 'Gi1/0/2', target_port: 'Gi0/1', bandwidth: '10G' }),
       e('de4', 'd_tor', 'd_srv', { source_port: 'Gi0/2', target_port: 'eth0' }),
       e('de5', 'd_tor', 'd_term', { source_port: 'Gi0/3', target_port: 'eth0' }),
+      e('de6', 'd_tor', 'd_cam', { source_port: 'Gi0/4', target_port: 'eth0', label: 'PoE' }),
+      e('de7', 'd_tor', 'd_phone', { source_port: 'Gi0/5', target_port: 'eth0', label: 'PoE' }),
     ],
   };
 }
