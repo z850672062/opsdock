@@ -52,7 +52,7 @@
           <div class="panel-title">添加节点</div>
           <div class="palette">
             <button v-for="t in NODE_TYPES" :key="t.value" class="palette-btn" @click="addNode(t.value)">
-              <span class="pal-dot" :style="{ background: t.color }">{{ t.short }}</span>{{ t.label }}
+              <span class="pal-dot" :style="{ background: t.color }" v-html="iconHtml(t.value)"></span>{{ t.label }}
             </button>
           </div>
           <div class="panel-tip muted">点击类型添加到画布中央；拖动节点调整位置；拖动节点边缘圆点可连线。</div>
@@ -110,8 +110,13 @@
                 @pointerdown="onNodePointerDown($event, node)"
               >
                 <rect x="-70" y="-30" width="140" height="60" rx="10" class="node-box" :class="{ selected: isSelected(node.id) }" />
-                <circle cx="-48" cy="0" r="15" :fill="nodeTypeMeta(node.type).color" />
-                <text x="-48" y="1" text-anchor="middle" dominant-baseline="central" class="node-icon-text">{{ nodeTypeMeta(node.type).short }}</text>
+                <circle cx="-48" cy="0" r="16" :fill="nodeTypeMeta(node.type).color" />
+                <g
+                  class="node-ico"
+                  :style="{ color: '#fff' }"
+                  transform="translate(-48 0) scale(0.06) translate(-256 -256)"
+                  v-html="iconHtml(node.type)"
+                ></g>
                 <text x="-26" y="-4" class="node-name">{{ truncate(node.name || '未命名', 9) }}</text>
                 <text x="-26" y="13" class="node-sub">{{ truncate(nodeSub(node), 15) }}</text>
                 <circle v-if="statusOverlay" cx="60" cy="-20" r="6" :fill="nodeStatusColor(node)" stroke="#fff" stroke-width="1.5" />
@@ -246,6 +251,7 @@ import {
   STATUS_OVERLAY_COLORS,
   nodeTypeMeta,
 } from '../utils/topoMeta';
+import { TOPO_ICON_SVG } from '../utils/topoIcons';
 import { VENDORS, categoryLabel, vendorLabel } from '../utils/commandMeta';
 import { dialog, message } from '../ui';
 import { copyText, errorMessage, resolveHref } from '../utils/format';
@@ -439,6 +445,9 @@ async function forceOverwrite() {
 // ---------------- geometry & rendering ----------------
 function truncate(text: string, max: number) {
   return text.length > max ? text.slice(0, Math.max(1, max - 1)) + '…' : text;
+}
+function iconHtml(type: string) {
+  return TOPO_ICON_SVG[type] || TOPO_ICON_SVG.custom || '';
 }
 function nodeSub(node: TopologyNodeItem) {
   if (node.mgmt_ip) return node.mgmt_ip;
@@ -929,6 +938,8 @@ function exportSvg() {
   });
   clone.querySelectorAll('.node-name').forEach((el) => (el as SVGElement).setAttribute('fill', '#1f2937'));
   clone.querySelectorAll('.node-sub').forEach((el) => (el as SVGElement).setAttribute('fill', '#6b7280'));
+  clone.querySelectorAll('.edge-label rect').forEach((el) => (el as SVGElement).setAttribute('fill', '#ffffff'));
+  clone.querySelectorAll('.edge-label text').forEach((el) => (el as SVGElement).setAttribute('fill', '#1f2937'));
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   const html = new XMLSerializer().serializeToString(clone);
   const blob = new Blob([html], { type: 'image/svg+xml;charset=utf-8' });
@@ -1036,9 +1047,11 @@ onBeforeRouteLeave(async () => {
 }
 .palette-btn:hover { border-color: var(--od-primary); }
 .pal-dot {
-  width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 600;
+  width: 24px; height: 24px; border-radius: 50%; color: #fff;
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
+.pal-dot :deep(svg) { width: 15px; height: 15px; display: block; }
+.node-ico { pointer-events: none; }
 .tips { margin: 0; padding-left: 16px; font-size: 12px; line-height: 1.8; }
 .canvas-wrap { position: relative; overflow: hidden; min-height: 0; }
 .canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
