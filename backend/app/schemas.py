@@ -315,3 +315,140 @@ class SystemInfoOut(BaseModel):
     tools: int
     categories: int
     audits: int
+
+
+# ---------- command templates ----------
+
+VendorLiteral = Literal["huawei", "h3c", "cisco", "ruijie"]
+RiskLiteral = Literal["low", "medium", "high"]
+
+
+class CommandTemplateIn(BaseModel):
+    slug: str | None = Field(default=None, max_length=80)
+    name: str = Field(min_length=1, max_length=128)
+    vendor: VendorLiteral
+    platform: str = Field(default="", max_length=64)
+    category: str = Field(default="other", max_length=32)
+    keywords: list[str] = Field(default_factory=list)
+    description: str = Field(default="", max_length=512)
+    params: list[dict[str, Any]] = Field(default_factory=list)
+    body: str = Field(min_length=1)
+    clean_body: str | None = None
+    risk_level: RiskLiteral = "low"
+    risk_note: str = Field(default="", max_length=512)
+    examples: list[dict[str, Any]] = Field(default_factory=list)
+    version: str = Field(default="1.0", max_length=16)
+    author: str = Field(default="", max_length=64)
+    enabled: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def _v_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("模板名称不能为空")
+        return v
+
+    @field_validator("keywords", mode="before")
+    @classmethod
+    def _v_keywords(cls, v: Any) -> list[str]:
+        if v is None:
+            return []
+        if isinstance(v, str):
+            v = [part.strip() for part in v.replace("，", ",").split(",")]
+        out: list[str] = []
+        for item in v:
+            t = str(item).strip()[:32]
+            if t and t not in out:
+                out.append(t)
+        return out[:20]
+
+    @field_validator("category", "platform")
+    @classmethod
+    def _v_strip(cls, v: str | None) -> str:
+        return (v or "").strip()[:64]
+
+
+class CommandTemplateUpdate(BaseModel):
+    slug: str | None = Field(default=None, max_length=80)
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    vendor: VendorLiteral | None = None
+    platform: str | None = Field(default=None, max_length=64)
+    category: str | None = Field(default=None, max_length=32)
+    keywords: list[str] | None = None
+    description: str | None = Field(default=None, max_length=512)
+    params: list[dict[str, Any]] | None = None
+    body: str | None = None
+    clean_body: str | None = None
+    risk_level: RiskLiteral | None = None
+    risk_note: str | None = Field(default=None, max_length=512)
+    examples: list[dict[str, Any]] | None = None
+    version: str | None = Field(default=None, max_length=16)
+    author: str | None = Field(default=None, max_length=64)
+    enabled: bool | None = None
+
+    @field_validator("keywords", mode="before")
+    @classmethod
+    def _v_keywords(cls, v: Any) -> list[str] | None:
+        if v is None:
+            return None
+        return CommandTemplateIn._v_keywords(v)
+
+
+class CommandTemplateOut(ORMModel):
+    id: int
+    slug: str
+    name: str
+    vendor: str
+    platform: str
+    category: str
+    keywords: list[str]
+    description: str
+    params: list[dict[str, Any]]
+    body: str
+    clean_body: str | None
+    risk_level: str
+    risk_note: str
+    examples: list[dict[str, Any]]
+    is_builtin: bool
+    enabled: bool
+    version: str
+    author: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class CommandRenderIn(BaseModel):
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class CommandRenderOut(BaseModel):
+    annotated: str
+    clean: str
+    template_id: int
+    template_name: str
+    vendor: str
+    risk_level: str
+    risk_note: str
+
+
+class CommandHistoryOut(ORMModel):
+    id: int
+    template_id: int | None
+    template_name: str
+    vendor: str
+    params: dict[str, Any]
+    output: str
+    source: str
+    created_at: datetime
+
+
+class TemplateImportIn(BaseModel):
+    data: Any
+    mode: Literal["skip", "overwrite"] = "skip"
+
+
+class TemplateImportOut(BaseModel):
+    created: int = 0
+    updated: int = 0
+    skipped: int = 0

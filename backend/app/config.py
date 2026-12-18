@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="OPSDOCK_", env_file=".env", extra="ignore")
 
     app_name: str = "OpsDock"
-    version: str = "0.1.0"
+    version: str = "0.2.0"
     data_dir: str = str(REPO_ROOT / "data")
     secret_key: str = ""
     admin_passcode: str = ""
@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     session_ttl_days: int = 7
     database_url: str = ""
     frontend_dist: str = str(REPO_ROOT / "frontend" / "dist")
+    templates_dir: str = str(REPO_ROOT / "templates" / "commands")
 
     @property
     def data_path(self) -> Path:

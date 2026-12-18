@@ -199,3 +199,87 @@ export const toolsApi = {
   httpHead: (url: string, method: 'GET' | 'HEAD' = 'GET') =>
     api<HttpResult>('/tools/http-head', { body: { url, method } }),
 };
+
+// ---------- command templates ----------
+
+export interface TemplateParamDef {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'select' | 'switch' | 'port_list' | 'vlan_list' | 'ipv4';
+  required?: boolean;
+  default?: any;
+  placeholder?: string;
+  pattern?: string;
+  pattern_message?: string;
+  min?: number;
+  max?: number;
+  options?: Array<{ label: string; value: string }>;
+  help?: string;
+}
+
+export interface CommandTemplate {
+  id: number;
+  slug: string;
+  name: string;
+  vendor: string;
+  platform: string;
+  category: string;
+  keywords: string[];
+  description: string;
+  params: TemplateParamDef[];
+  body: string;
+  clean_body: string | null;
+  risk_level: 'low' | 'medium' | 'high' | string;
+  risk_note: string;
+  examples: Array<Record<string, any>>;
+  is_builtin: boolean;
+  enabled: boolean;
+  version: string;
+  author: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CommandHistoryItem {
+  id: number;
+  template_id: number | null;
+  template_name: string;
+  vendor: string;
+  params: Record<string, any>;
+  output: string;
+  source: string;
+  created_at: string;
+}
+
+export interface CommandRenderResult {
+  annotated: string;
+  clean: string;
+  template_id: number;
+  template_name: string;
+  vendor: string;
+  risk_level: string;
+  risk_note: string;
+}
+
+export const commandApi = {
+  list: (params: Record<string, unknown> = {}) => api<CommandTemplate[]>('/command-templates', { query: params }),
+  get: (id: number) => api<CommandTemplate>(`/command-templates/${id}`),
+  create: (payload: Record<string, unknown>) => api<CommandTemplate>('/command-templates', { body: payload }),
+  update: (id: number, payload: Record<string, unknown>) =>
+    api<CommandTemplate>(`/command-templates/${id}`, { method: 'PATCH', body: payload }),
+  remove: (id: number) => api<{ ok: boolean }>(`/command-templates/${id}`, { method: 'DELETE' }),
+  clone: (id: number) => api<CommandTemplate>(`/command-templates/${id}/clone`, { method: 'POST', body: {} }),
+  render: (id: number, params: Record<string, unknown>) =>
+    api<CommandRenderResult>(`/command-templates/${id}/render`, { body: { params } }),
+  history: (limit = 20) => api<CommandHistoryItem[]>('/command-history', { query: { limit } }),
+  clearHistory: () => api<{ ok: boolean }>('/command-history', { method: 'DELETE' }),
+  importTemplates: (data: unknown, mode: 'skip' | 'overwrite' = 'skip') =>
+    api<{ created: number; updated: number; skipped: number }>('/command-templates/import', { body: { data, mode } }),
+  importFile: (file: File, mode: 'skip' | 'overwrite' = 'skip') => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('mode', mode);
+    return api<{ created: number; updated: number; skipped: number }>('/command-templates/import-file', { form });
+  },
+  exportUrl: (scope: 'custom' | 'all' = 'custom') => `/api/v1/command-templates/export?scope=${scope}`,
+};

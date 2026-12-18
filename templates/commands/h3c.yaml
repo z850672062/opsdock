@@ -1,0 +1,352 @@
+templates:
+  - slug: h3c-vlan-create
+    name: 创建 VLAN（批量，带名称）
+    vendor: h3c
+    platform: Comware V7
+    category: vlan
+    keywords: [vlan, 创建vlan, vlan划分, 批量vlan, 新建vlan, vlan create]
+    description: 批量创建 VLAN 并设置名称（H3C VLAN 视图使用 name）。
+    params:
+      - key: vlan_ids
+        label: VLAN ID 列表
+        type: vlan_list
+        required: true
+        default: "10,20,30"
+        placeholder: "如 10,20,30-32"
+        help: "支持逗号与范围写法，VLAN 范围 1-4094"
+      - key: name_prefix
+        label: 名称前缀
+        type: text
+        required: true
+        default: VLAN
+        pattern: "^[A-Za-z0-9_-]{1,20}$"
+        pattern_message: "名称前缀只能包含字母、数字、下划线和连字符（1-20 位）"
+        help: "会自动拼接 VLAN ID，如 VLAN10"
+    body: |
+      # 批量创建 VLAN（已存在的 VLAN 会直接进入其视图）
+      {% for id in vlan_ids | expand_vlans %}
+      vlan {{ id }}
+       name {{ name_prefix }}{{ id }}
+       quit
+      {% endfor %}
+    risk_level: low
+    risk_note: ""
+    examples:
+      - params: { vlan_ids: "10,20", name_prefix: "VLAN" }
+        expected: ["vlan 10", "name VLAN10", "vlan 20", "name VLAN20"]
+
+  - slug: h3c-vlan-delete
+    name: 删除 VLAN
+    vendor: h3c
+    platform: Comware V7
+    category: vlan
+    keywords: [删除vlan, undo vlan, 删除, vlan]
+    description: 删除指定 VLAN；属于该 VLAN 的端口业务会中断，请先确认无业务在用。
+    params:
+      - key: vlan_ids
+        label: VLAN ID 列表
+        type: vlan_list
+        required: true
+        default: "30"
+        placeholder: "如 30 或 30,40"
+        help: "支持逗号与范围写法"
+    body: |
+      # 删除 VLAN（高风险操作，请确认无业务在用）
+      {% for id in vlan_ids | expand_vlans %}
+      undo vlan {{ id }}
+      {% endfor %}
+    risk_level: high
+    risk_note: "删除 VLAN 会导致该 VLAN 内的业务中断，请务必确认。"
+    examples:
+      - params: { vlan_ids: "30,40" }
+        expected: ["undo vlan 30", "undo vlan 40"]
+
+  - slug: h3c-access
+    name: Access 端口划分
+    vendor: h3c
+    platform: Comware V7
+    category: interface
+    keywords: [access, access端口, 端口划分, 划分vlan, 接口vlan, access vlan]
+    description: 将物理接口配置为 Access 类型并加入指定 VLAN。
+    params:
+      - key: ports
+        label: 端口列表
+        type: port_list
+        required: true
+        default: "GE1/0/1-4"
+        placeholder: "如 GE1/0/1-4,6"
+        help: "支持逗号与范围写法（范围最多 64 个端口）"
+      - key: vlan_id
+        label: VLAN ID
+        type: number
+        required: true
+        default: 10
+        min: 1
+        max: 4094
+    body: |
+      # Access 端口划分到 VLAN {{ vlan_id }}
+      {% for p in ports | expand_ports %}
+      interface {{ p }}
+       port link-type access
+       port access vlan {{ vlan_id }}
+       quit
+      {% endfor %}
+    risk_level: low
+    risk_note: "切换端口链路类型会覆盖该端口原有的 VLAN 配置。"
+    examples:
+      - params: { ports: "GE1/0/1-2", vlan_id: 10 }
+        expected: ["interface GE1/0/1", "port link-type access", "port access vlan 10", "interface GE1/0/2"]
+
+  - slug: h3c-trunk
+    name: Trunk 端口配置
+    vendor: h3c
+    platform: Comware V7
+    category: interface
+    keywords: [trunk, trunk端口, 透传, 允许vlan, 放行vlan, pvid, native vlan]
+    description: 将物理接口配置为 Trunk 类型，放行指定 VLAN 并设置 PVID。
+    params:
+      - key: ports
+        label: 端口列表
+        type: port_list
+        required: true
+        default: "GE1/0/1-2"
+        placeholder: "如 GE1/0/1-2"
+        help: "支持逗号与范围写法"
+      - key: vlans
+        label: 允许通过的 VLAN 列表
+        type: vlan_list
+        required: true
+        default: "10,20,30-32"
+        placeholder: "如 10,20,30-32"
+        help: "支持逗号与范围写法"
+      - key: native_vlan
+        label: PVID（缺省 VLAN）
+        type: number
+        required: true
+        default: 1
+        min: 1
+        max: 4094
+    body: |
+      # Trunk 端口：放行指定 VLAN，PVID = {{ native_vlan }}
+      {% for p in ports | expand_ports %}
+      interface {{ p }}
+       port link-type trunk
+       port trunk permit vlan {{ vlans | vlan_space }}
+       port trunk pvid vlan {{ native_vlan }}
+       quit
+      {% endfor %}
+    risk_level: low
+    risk_note: "两端 Trunk 的 PVID（native VLAN）需一致，否则可能不通或产生环路。"
+    examples:
+      - params: { ports: "GE1/0/1", vlans: "10,20,30-32", native_vlan: 1 }
+        expected: ["port link-type trunk", "port trunk permit vlan 10 20 30 to 32", "port trunk pvid vlan 1"]
+
+  - slug: h3c-interface-state
+    name: 接口描述与启停
+    vendor: h3c
+    platform: Comware V7
+    category: interface
+    keywords: [接口描述, description, shutdown, undo shutdown, 接口开启, 接口关闭, 端口描述]
+    description: 批量设置接口描述，并统一开启或关闭接口（undo shutdown / shutdown）。
+    params:
+      - key: ports
+        label: 端口列表
+        type: port_list
+        required: true
+        default: "GE1/0/1-2"
+        placeholder: "如 GE1/0/1-2"
+        help: "支持逗号与范围写法"
+      - key: description
+        label: 接口描述（可选）
+        type: text
+        required: false
+        default: ""
+        placeholder: "如 To-Core-SW"
+        help: "留空则不修改描述"
+      - key: state
+        label: 接口状态
+        type: select
+        required: true
+        default: up
+        options:
+          - { label: "开启（undo shutdown）", value: up }
+          - { label: "关闭（shutdown）", value: down }
+    body: |
+      # 接口描述与启停
+      {% for p in ports | expand_ports %}
+      interface {{ p }}
+      {% if description %}
+       description {{ description }}
+      {% endif %}
+      {% if state == 'down' %}
+       shutdown
+      {% else %}
+       undo shutdown
+      {% endif %}
+       quit
+      {% endfor %}
+    risk_level: medium
+    risk_note: "选择“关闭（shutdown）”会中断对应端口业务，请确认端口用途后再执行。"
+    examples:
+      - params: { ports: "GE1/0/1", description: "To-Core-SW", state: "up" }
+        expected: ["interface GE1/0/1", "description To-Core-SW", "undo shutdown"]
+
+  - slug: h3c-svi
+    name: VLAN 网关接口（Vlan-interface）
+    vendor: h3c
+    platform: Comware V7
+    category: interface
+    keywords: [vlanif, vlan-interface, 网关, vlan接口, svi, 网关地址]
+    description: 创建并配置 Vlan-interface 三层接口（VLAN 网关地址）。
+    params:
+      - key: vlan_id
+        label: VLAN ID
+        type: number
+        required: true
+        default: 10
+        min: 1
+        max: 4094
+      - key: ip
+        label: 网关 IP
+        type: ipv4
+        required: true
+        default: "192.168.10.1"
+        placeholder: "如 192.168.10.1"
+      - key: prefix
+        label: 掩码长度
+        type: number
+        required: true
+        default: 24
+        min: 1
+        max: 32
+        help: "如 24 表示 255.255.255.0"
+      - key: description
+        label: 描述（可选）
+        type: text
+        required: false
+        default: ""
+        placeholder: "如 Office-GW"
+    body: |
+      # 配置 VLAN {{ vlan_id }} 的三层网关
+      interface Vlan-interface{{ vlan_id }}
+      {% if description %}
+       description {{ description }}
+      {% endif %}
+       ip address {{ ip }} {{ prefix }}
+       quit
+    risk_level: low
+    risk_note: ""
+    examples:
+      - params: { vlan_id: 10, ip: "192.168.10.1", prefix: 24, description: "Office-GW" }
+        expected: ["interface Vlan-interface10", "description Office-GW", "ip address 192.168.10.1 24"]
+
+  - slug: h3c-lacp
+    name: 链路聚合（Bridge-Aggregation）
+    vendor: h3c
+    platform: Comware V7
+    category: aggregation
+    keywords: [lacp, 聚合, 链路聚合, bridge-aggregation, 端口聚合, bond]
+    description: 创建 Bridge-Aggregation 聚合口并把成员端口加入；LACP 模式会配置 link-aggregation mode dynamic。
+    params:
+      - key: agg_id
+        label: 聚合组编号
+        type: number
+        required: true
+        default: 1
+        min: 1
+        max: 128
+      - key: ports
+        label: 成员端口列表
+        type: port_list
+        required: true
+        default: "GE1/0/1-2"
+        placeholder: "如 GE1/0/1-2"
+        help: "支持逗号与范围写法"
+      - key: mode
+        label: 聚合模式
+        type: select
+        required: true
+        default: lacp
+        options:
+          - { label: "LACP 动态聚合（link-aggregation mode dynamic）", value: lacp }
+          - { label: "静态聚合（默认）", value: static }
+    body: |
+      # 创建二层聚合接口 Bridge-Aggregation
+      interface Bridge-Aggregation{{ agg_id }}
+      {% if mode == 'lacp' %}
+       link-aggregation mode dynamic
+      {% endif %}
+       quit
+      {% for p in ports | expand_ports %}
+      interface {{ p }}
+       port link-aggregation group {{ agg_id }}
+       quit
+      {% endfor %}
+    risk_level: medium
+    risk_note: "将物理端口加入聚合组会清除该端口原有配置，成员端口配置需保持一致，请先确认端口用途。"
+    examples:
+      - params: { agg_id: 1, ports: "GE1/0/1-2", mode: "lacp" }
+        expected: ["interface Bridge-Aggregation1", "link-aggregation mode dynamic", "port link-aggregation group 1"]
+
+  - slug: h3c-static-route
+    name: 静态路由 / 默认路由
+    vendor: h3c
+    platform: Comware V7
+    category: routing
+    keywords: [静态路由, 默认路由, static route, ip route, 路由]
+    description: 配置一条静态路由；目的网段 0.0.0.0/0 即为默认路由。
+    params:
+      - key: dest
+        label: 目的网段
+        type: ipv4
+        required: true
+        default: "0.0.0.0"
+        placeholder: "0.0.0.0（默认路由）或 10.20.0.0"
+      - key: prefix
+        label: 掩码长度
+        type: number
+        required: true
+        default: 0
+        min: 0
+        max: 32
+      - key: next_hop
+        label: 下一跳
+        type: ipv4
+        required: true
+        default: "192.168.1.1"
+        placeholder: "如 192.168.1.1"
+    body: |
+      # {% if dest == '0.0.0.0' and prefix == 0 %}默认路由{% else %}静态路由{% endif %}：{{ dest }}/{{ prefix }} → 下一跳 {{ next_hop }}
+      ip route-static {{ dest }} {{ prefix }} {{ next_hop }}
+    risk_level: low
+    risk_note: ""
+    examples:
+      - params: { dest: "10.20.0.0", prefix: 16, next_hop: "192.168.1.1" }
+        expected: ["# 静态路由：10.20.0.0/16", "ip route-static 10.20.0.0 16 192.168.1.1"]
+      - params: { dest: "0.0.0.0", prefix: 0, next_hop: "192.168.1.1" }
+        expected: ["# 默认路由：0.0.0.0/0", "ip route-static 0.0.0.0 0 192.168.1.1"]
+
+  - slug: h3c-show-save
+    name: 查看与保存（常用巡检命令）
+    vendor: h3c
+    platform: Comware V7
+    category: ops
+    keywords: [show, display, 查看, 巡检, 保存, save, version, 接口, 路由表, vlan]
+    description: 一次性查看设备版本、接口摘要、VLAN、路由表，并保存配置。
+    params: []
+    body: |
+      # 查看版本信息
+      display version
+      # 查看接口状态摘要
+      display interface brief
+      # 查看 VLAN 信息
+      display vlan
+      # 查看路由表
+      display ip routing-table
+      # 保存配置（Comware 使用 save force 免交互保存）
+      save force
+    risk_level: low
+    risk_note: ""
+    examples:
+      - params: {}
+        expected: ["display version", "display interface brief", "display vlan", "display ip routing-table", "save force"]

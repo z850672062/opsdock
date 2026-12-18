@@ -16,6 +16,7 @@ from .database import get_session_factory, init_db
 from .models import Setting, User
 from .routers import audit as audit_router
 from .routers import auth as auth_router
+from .routers import commands as commands_router
 from .routers import links as links_router
 from .routers import settings as settings_router
 from .routers import system as system_router
@@ -48,6 +49,11 @@ async def lifespan(_app: FastAPI):
         if not admin.password_hash and settings.admin_passcode and len(settings.admin_passcode) >= 6:
             admin.password_hash = hash_password(settings.admin_passcode)
         db.commit()
+        from .services.command_render import seed_builtin_templates
+        seeded = seed_builtin_templates(db)
+        db.commit()
+        if seeded:
+            log.info("Seeded %d built-in command templates", seeded)
     finally:
         db.close()
     log.info("OpsDock %s started (data dir: %s)", settings.version, settings.data_path)
@@ -88,6 +94,7 @@ async def validation_exception_handler(_request: Request, exc: RequestValidation
 
 API_PREFIX = "/api/v1"
 app.include_router(auth_router.router, prefix=API_PREFIX)
+app.include_router(commands_router.router, prefix=API_PREFIX)
 app.include_router(links_router.router, prefix=API_PREFIX)
 app.include_router(tools_router.router, prefix=API_PREFIX)
 app.include_router(settings_router.router, prefix=API_PREFIX)

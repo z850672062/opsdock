@@ -25,6 +25,7 @@ WORKDIR /app
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -i ${PIP_INDEX_URL} -r backend/requirements.txt
 COPY backend/ backend/
+COPY templates/ templates/
 COPY --from=frontend /build/dist frontend/dist
 RUN useradd -m -u 10001 opsdock \
     && mkdir -p /data \

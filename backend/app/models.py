@@ -86,3 +86,41 @@ class AuditLog(Base):
     summary: Mapped[str] = mapped_column(String(512), default="")
     detail: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     result: Mapped[str] = mapped_column(String(16), default="success")
+
+
+class CommandTemplate(Base):
+    __tablename__ = "command_templates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    slug: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    vendor: Mapped[str] = mapped_column(String(16), index=True)
+    platform: Mapped[str] = mapped_column(String(64), default="")
+    category: Mapped[str] = mapped_column(String(32), default="other", index=True)
+    keywords: Mapped[list] = mapped_column(JSON, default=list)
+    description: Mapped[str] = mapped_column(String(512), default="")
+    params: Mapped[list] = mapped_column(JSON, default=list)
+    body: Mapped[str] = mapped_column(Text)
+    clean_body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    risk_level: Mapped[str] = mapped_column(String(16), default="low")
+    risk_note: Mapped[str] = mapped_column(String(512), default="")
+    examples: Mapped[list] = mapped_column(JSON, default=list)
+    is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    version: Mapped[str] = mapped_column(String(16), default="1.0")
+    author: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class CommandHistory(Base):
+    __tablename__ = "command_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    template_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    template_name: Mapped[str] = mapped_column(String(128), default="")
+    vendor: Mapped[str] = mapped_column(String(16), default="")
+    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    output: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(16), default="template")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

@@ -15,7 +15,7 @@ OpsDock 是一个面向个人与小型团队的**开源自托管运维统一工�
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
 | M1 基座与导航 | 登录 / 设置 / 审计、链接导航、书签导入导出、工具箱（内置小工具 + 自定义外链） | ✅ 已完成（v0.1.0） |
-| M2 命令生成器 | 模板库、参数表单、带注释配置、AI 兜底生成 | 计划中 |
+| M2 命令生成器 | 模板库、参数表单、带注释配置、AI 兜底生成 | ✅ 已完成（v0.2.0，AI 兜底待 M5 接入） |
 | M3 网络拓扑 | 拖拽画布、状态叠加、拓扑 → 生成配置 | 计划中 |
 | M4 一键巡检 | URL / 端口 / SSH / SNMP 巡检、定时任务、HTML/Excel 报告 | 计划中 |
 | M5 AI 助手 | OpenAI 兼容模型、工具调用、写操作确认 + 审计 | 计划中 |
@@ -92,6 +92,19 @@ npm run dev        # http://localhost:5173 ，/api 代理到 8080
 
 > 拓扑 `/topology`、命令生成器 `/commands`、一键巡检 `/inspection`、AI 助手 `/ai` 当前为占位页，按里程碑计划交付。
 
+## M2 已实现功能（命令生成器 `/commands`）
+
+- 内置 36 个模板：华为 VRP、H3C Comware V7、Cisco IOS/IOS-XE、锐捷 RGOS × 9 类常用场景（创建 / 删除 VLAN、Access、Trunk、接口描述与启停、VLANIF / SVI 网关、LACP 链路聚合、静态路由 / 默认路由、查看与保存命令）
+- 模板库：关键词搜索（如 vlan 划分、trunk、聚合、静态路由、save）、按厂商 / 分类筛选
+- 参数化表单：文本 / 数字 / 下拉 / 开关 / 端口列表 / VLAN 列表 / IPv4，服务端按 Schema 校验（VLAN 1–4094、IP 格式、正则、范围等）
+- 端口列表辅助：`GE0/0/1-4,6` 范围写法自动展开；VLAN 列表压缩成厂商语法（`10 20 30 to 32` / `10,20,30-32`）
+- 生成结果：带注释讲解版 / 纯命令版切换（纯命令版自动去掉 `#` 注释行），一键复制
+- 风险提示：中 / 高风险横幅提示，高风险模板复制前需勾选“我已核对”
+- 生成历史：自动记录模板 / 参数 / 输出，支持回填参数再次生成、清空
+- 模板管理：自定义模板新建 / 编辑 / 删除，内置模板可停用 / 克隆后修改；JSON / YAML 导入导出
+- 只生成文本，不连接、不下发到任何设备；AI 兜底生成入口已预留（M5 接入）
+- 模板源文件位于 `templates/commands/*.yaml`，欢迎社区贡献（模板需带 `examples`，测试会逐个校验渲染结果）
+
 ## 技术栈
 
 - 前端：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Naive UI
@@ -113,6 +126,7 @@ opsdock/
 │   └── tests/               # pytest
 ├── frontend/                # Vue 3 SPA
 │   └── src/{views,tools,components,layouts,stores,api,utils}
+├── templates/commands/      # 内置命令模板（YAML，按厂商分文件）
 ├── docs/PRD.md              # 产品需求文档
 ├── Dockerfile / docker-compose.yml
 ├── LICENSE (MIT) · THIRD_PARTY_NOTICES.md · CONTRIBUTING.md · SECURITY.md · CHANGELOG.md
