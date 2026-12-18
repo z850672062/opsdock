@@ -38,6 +38,11 @@ docker compose up -d --build
 - 数据保存在 `./data`（SQLite 数据库、上传的图标、缓存与备份）。
 - 如需更改配置：编辑 `.env` 后 `docker compose up -d`；所有变量见 [`.env.example`](.env.example)。
 
+### 拉镜像 / 装依赖网络不畅时（国内网络常见）
+
+- 先检查 Docker Desktop → Settings → Resources → Proxies：若设置了不可用的代理，改为 Off 或可用的本地代理；或在 Docker Engine 配置里加 `registry-mirrors`。
+- 也可以把镜像和包源换成国内镜像：复制 `.env.example` 为 `.env`，取消文件末尾“构建镜像时的网络选项”几行的注释后再 `docker compose up -d --build`。
+
 > 正式部署建议显式设置随机长字符串 `OPSDOCK_SECRET_KEY` 并单独备份；若留空，系统会自动生成 `data/secret.key`。主密钥丢失将导致后续加密凭据不可恢复。
 > 本项目定位为内网 / 自托管工具，如需跨网访问请通过 Nginx / Caddy 反代并启用 HTTPS。
 
