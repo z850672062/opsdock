@@ -32,6 +32,8 @@ docker compose up -d --build
 
 # 3. 浏览器打开
 #    http://localhost:8080
+#    如果 8080 被占用：在 .env 里加 OPSDOCK_HOST_PORT=18080 后执行 docker compose up -d，
+#    然后访问 http://localhost:18080
 ```
 
 - 首次打开会提示**初始化管理员口令**（至少 6 位）。
