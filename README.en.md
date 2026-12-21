@@ -5,7 +5,7 @@
 > Dock all your scattered ops platforms, tools and devices into one workbench.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/status-M5%20done%20(v0.5.0)-brightgreen)
+![Status](https://img.shields.io/badge/v1.0.0%20released-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 
@@ -14,7 +14,7 @@ Repository: <https://github.com/z850672062/opsdock>
 OpsDock ("运维码头") is an **open-source, self-hosted, all-in-one operations workbench** for individuals and small teams. One interface for platform link navigation, handy tools, network topology maps, network device command generation, one-click inspection, and an AI assistant that operates the system through tool calls.
 
 - Chinese UI (V1) · one-command Docker deployment · all data stays on your own machine · MIT licensed
-- Product requirements document (Chinese): [`docs/PRD.md`](docs/PRD.md)
+- Docs: [`docs/PRD.md`](docs/PRD.md) (PRD, Chinese), [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (deployment / backup & restore / reverse proxy / FAQ, Chinese), [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) (V1 acceptance checklist, Chinese)
 
 ## Roadmap
 
@@ -25,7 +25,7 @@ OpsDock ("运维码头") is an **open-source, self-hosted, all-in-one operations
 | M3 Network Topology | Drag-and-drop canvas, inspection status overlay, topology → config generation | ✅ Done (v0.3.0) |
 | M4 One-click Inspection | URL / port / SSH / SNMP inspection, scheduled tasks, HTML & Excel reports | ✅ Done (v0.4.0; Webhook notifications and other P1 items later) |
 | M5 AI Assistant | OpenAI-compatible models, tool calling, write-operation confirmation + audit | ✅ Done (v0.5.0; MCP, AI inspection summary and other P1 items later) |
-| M6 Release Polish | Backup restore, acceptance, docs, v1.0.0 | Planned |
+| M6 Release Polish | Backup, acceptance checklist, deployment docs, v1.0.0 | ✅ Done (v1.0.0) |
 
 ## Quick Start (Docker)
 
@@ -190,6 +190,14 @@ opsdock/
 ├── Dockerfile / docker-compose.yml
 ├── LICENSE (MIT) · THIRD_PARTY_NOTICES.md · CONTRIBUTING.md · SECURITY.md · CHANGELOG.md
 ```
+
+## Documentation
+
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): deployment, environment variables, backup & restore, upgrades, Nginx / Caddy reverse proxy (SSE-ready), FAQ (Chinese)
+- [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md): V1.0 acceptance checklist and known limitations (Chinese)
+- [`docs/PRD.md`](docs/PRD.md): product requirements document (Chinese)
+- [`templates/commands/README.md`](templates/commands/README.md): command template schema and contribution guide (Chinese)
+- [`CHANGELOG.md`](CHANGELOG.md): release notes
 
 ## Contributing
 

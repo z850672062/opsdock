@@ -5,7 +5,7 @@
 > 把散落的运维平台、工具和设备，停靠到一个工作台。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/status-M5%20done%20(v0.5.0)-brightgreen)
+![Status](https://img.shields.io/badge/v1.0.0%20released-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 
@@ -14,7 +14,7 @@
 OpsDock 是一个面向个人与小型团队的**开源自托管运维统一工作台**：一个界面搞定平台入口导航、常用小工具、网络拓扑、设备命令生成、一键巡检，以及能通过工具调用操作系统的 AI 助手。
 
 - 中文界面 · Docker 一键部署 · 数据全部保存在自己的机器上 · MIT 开源
-- 产品需求文档见 [`docs/PRD.md`](docs/PRD.md)
+- 产品需求文档见 [`docs/PRD.md`](docs/PRD.md)；部署 / 备份恢复 / 反代 / FAQ 见 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)；V1 验收对照见 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)
 
 ## 当前进度
 
@@ -25,7 +25,7 @@ OpsDock 是一个面向个人与小型团队的**开源自托管运维统一工�
 | M3 网络拓扑 | 拖拽画布、状态叠加、拓扑 → 生成配置 | ✅ 已完成（v0.3.0） |
 | M4 一键巡检 | URL / 端口 / SSH / SNMP 巡检、定时任务、HTML/Excel 报告 | ✅ 已完成（v0.4.0，Webhook 通知等 P1 项后续补） |
 | M5 AI 助手 | OpenAI 兼容模型、工具调用、写操作确认 + 审计 | ✅ 已完成（v0.5.0；MCP、巡检 AI 解读等 P1 项后续补） |
-| M6 收尾发布 | 备份恢复、验收、文档、v1.0.0 | 计划中 |
+| M6 收尾发布 | 备份、验收对照、部署文档、v1.0.0 | ✅ 已完成（v1.0.0） |
 
 ## 快速开始（Docker）
 
@@ -190,6 +190,14 @@ opsdock/
 ├── Dockerfile / docker-compose.yml
 ├── LICENSE (MIT) · THIRD_PARTY_NOTICES.md · CONTRIBUTING.md · SECURITY.md · CHANGELOG.md
 ```
+
+## 文档
+
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)：部署、环境变量、备份与恢复、升级、Nginx / Caddy 反代（含 SSE 配置）、常见问题
+- [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)：V1.0 验收对照表与已知限制
+- [`docs/PRD.md`](docs/PRD.md)：产品需求文档
+- [`templates/commands/README.md`](templates/commands/README.md)：命令模板结构、过滤器与贡献方式
+- [`CHANGELOG.md`](CHANGELOG.md)：版本更新日志
 
 ## 参与贡献
 

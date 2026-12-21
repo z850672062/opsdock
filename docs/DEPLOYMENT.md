@@ -1,0 +1,185 @@
+# OpsDock 部署与运维指南
+
+本文档面向自托管部署 OpsDock 的用户，覆盖部署、配置、备份恢复、升级、反向代理和常见问题。
+
+## 1. 环境要求
+
+| 项 | 要求 |
+| --- | --- |
+| 部署方式 | Docker Engine / Docker Desktop（推荐）；也支持不用 Docker 的开发模式 |
+| 资源 | 最低 1 核 1 GB 内存；巡检并发 10 时建议 2 GB |
+| 网络 | 部署主机需能访问要巡检的内网平台、服务器与网络设备 |
+| 浏览器 | Chrome / Edge / Firefox / Safari 近两年版本，PC 优先（≥ 1366×768） |
+
+## 2. 快速开始
+
+```bash
+git clone https://github.com/z850672062/opsdock.git
+cd opsdock
+cp .env.example .env        # 可选：修改时区、端口、主密钥等
+docker compose up -d --build
+# 浏览器打开 http://localhost:8080 （或你在 .env 里设置的 OPSDOCK_HOST_PORT）
+```
+
+首次打开会引导设置管理员口令（至少 6 位）。
+
+## 3. 环境变量
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `OPSDOCK_DATA_DIR` | `/data` | 数据目录（容器内路径） |
+| `OPSDOCK_SECRET_KEY` | 空 | 凭据 / API Key 加密与会话签名主密钥。留空则自动生成到 `data/secret.key`。**务必单独备份** |
+| `OPSDOCK_ADMIN_PASSCODE` | 空 | 可选：首次启动的管理员口令；不设置则在首次访问页面时初始化 |
+| `OPSDOCK_TZ` | `Asia/Shanghai` | 时区，影响页面展示与定时巡检 |
+| `OPSDOCK_PORT` | `8080` | 容器内监听端口 |
+| `OPSDOCK_HOST_PORT` | `8080` | 宿主机映射端口（compose 使用）；8080 被占用时改这里 |
+| `OPSDOCK_LOG_LEVEL` | `INFO` | 日志级别 |
+| `DATABASE_URL` | 空（SQLite） | 可选：PostgreSQL DSN |
+| `NODE_IMAGE` / `PYTHON_IMAGE` | 官方镜像 | 构建镜像时可换国内镜像（见 `.env.example` 末尾） |
+| `NPM_REGISTRY` / `PIP_INDEX_URL` | 官方源 | 构建时 npm / pip 源，可换国内源 |
+
+## 4. 数据目录、备份与恢复
+
+`data/` 目录（容器内 `/data`）包含全部数据：
+
+```
+data/
+├── opsdock.db        # SQLite 数据库：链接、分类、命令模板、拓扑、巡检、AI 会话、设置、口令哈希
+├── opsdock.db-wal / -shm
+├── secret.key        # 自动生成的加密主密钥（若未设置 OPSDOCK_SECRET_KEY）
+├── uploads/          # 上传的图标
+├── cache/            # favicon 缓存
+├── reports/          # 报告
+└── backups/          # 页面导出的备份 zip
+```
+
+**备份**
+
+- 页面：系统设置 → 数据备份 → 下载备份（zip）；或
+- 直接复制整个 `data/` 目录（`docker compose stop` 后复制更稳妥）。
+
+**恢复（手动）**
+
+```bash
+docker compose stop
+# 解压备份 zip，用其中的 opsdock.db、uploads/ 覆盖当前 data/ 目录（保留原 data/secret.key，除非备份里也包含）
+docker compose start
+```
+
+> 注意：`secret.key` / `OPSDOCK_SECRET_KEY` 与数据库里的加密凭据、AI API Key 是配套的，丢了主密钥这些密文无法解密。升级、换机器时请把 `data/`（含 `secret.key`）或 `OPSDOCK_SECRET_KEY` 一起带走。
+
+## 5. 升级
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+- 启动时会自动创建新增的数据表，不会清空已有数据。
+- 升级前建议先备份 `data/`（见上）。
+- 升级后浏览器 `Ctrl+F5` 强刷一次，避免旧前端资源缓存。
+
+## 6. 反向代理与 HTTPS
+
+OpsDock 定位内网 / 自托管工具；如需跨网访问，请放在 Nginx / Caddy 后面并启用 HTTPS。**AI 对话和巡检进度使用 SSE 流式响应，反代必须关闭缓冲。**
+
+### Nginx 示例
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name opsdock.example.com;
+    ssl_certificate     /etc/nginx/ssl/opsdock.crt;
+    ssl_certificate_key /etc/nginx/ssl/opsdock.key;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # SSE（AI 对话 / 巡检进度）需要关闭缓冲
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 600s;
+    }
+}
+```
+
+### Caddy 示例
+
+```caddy
+opsdock.example.com {
+    reverse_proxy 127.0.0.1:8080 {
+        flush_interval -1
+    }
+}
+```
+
+## 7. 安全建议
+
+- 仅在内网使用，或通过 HTTPS 反代暴露给可信网络；不要把 8080 直接暴露到公网。
+- 设置强管理员口令；`OPSDOCK_SECRET_KEY` 用随机长字符串并单独备份。
+- 巡检使用**只读账号**（SSH 只读用户 / SNMP 只读 community 或只读用户）。
+- AI 模型 API Key 加密保存、界面不回显；凭据与密钥不会进入 AI 上下文。
+- 定期备份 `data/` 目录。
+
+## 8. 常见问题（FAQ）
+
+**拉取镜像 / 安装依赖很慢或失败（国内网络）**
+
+- Docker Desktop → Settings → Resources → Proxies：检查代理是否可用（或设为 Off / 可用的本地代理）。
+- 或配置 Docker Engine 的 `registry-mirrors`。
+- 或在 `.env` 里把 `NODE_IMAGE` / `PYTHON_IMAGE` / `NPM_REGISTRY` / `PIP_INDEX_URL` 换成国内镜像与源（见 `.env.example` 末尾注释）。
+- 如果 `docker pull hello-world` 正常但 `docker compose up --build` 报 `failed to fetch anonymous token ... auth.docker.io`：先手动 `docker pull node:22-alpine` 与 `docker pull python:3.12-slim`，再在 `.env` 配置国内 npm / pip 源后重建。
+
+**端口被占用**
+
+- 在 `.env` 增加 `OPSDOCK_HOST_PORT=18080`，执行 `docker compose up -d`，访问 `http://localhost:18080`。
+
+**Docker Desktop 停止容器卡住（`tried to kill container, but did not receive an exit event`）**
+
+- `docker compose down` 失败时用 `docker kill <容器ID>` 强制结束；仍不行就退出并重启 Docker Desktop（或管理员 PowerShell 执行 `wsl --shutdown` 后重启 Docker Desktop）。
+- compose 已配置 `init: true`，减少此问题。数据都在宿主机 `data/`，kill / 重建容器不会丢数据。
+- **不要执行 `docker compose down -v`**，也不要删 `data/` 目录。
+
+**巡检 `localhost` / `127.0.0.1` 目标连接被拒**
+
+- 巡检在容器内发起，`localhost` 是容器自己。OpsDock 会在直连失败时自动改用 `host.docker.internal` 重试（仅对本地地址生效），说明中会标注。
+- 若宿主机服务只监听回环地址导致仍不通：让服务监听 `0.0.0.0`（如 `npm run dev -- --host`），或把链接/目标地址换成电脑局域网 IP。
+
+**内网 HTTPS 平台证书报错（自签名 / 私有 CA）**
+
+- URL 巡检在证书校验失败时会忽略校验完成可用性检查，并单列一条“SSL 证书信任”警告；证书到期天数对自签名证书同样生效。
+- 想彻底跳过证书信任检查，可在目标“高级配置”里加 `{"verify_ssl": false}`。
+
+**定时巡检没有执行**
+
+- 检查时区 `OPSDOCK_TZ`、Cron 表达式（5 字段：分 时 日 月 周）以及任务是否启用；页面会显示下次运行时间。
+- 调度器在进程内运行，**同一数据库只运行一个 OpsDock 实例**（不要多副本）。
+- 服务重启后启用中的定时任务会自动重新注册。
+
+**AI 助手没有回复 / 报错**
+
+- 对话区会显示红色错误条并弹 toast；也可查看 `docker compose logs --tail=50 opsdock` 中 `AI model request failed` 日志。
+- 模型需要支持 **工具调用（Function Calling）** 才能执行系统操作；不支持时会提示。纯对话可用任意模型。
+- 使用 OpenCode Go 订阅（`https://opencode.ai/inference/go/openai/v1`）：OpsDock 已自动发送 `x-opencode-session` 与自有 User-Agent。若报地区 / 权限错误，请到 OpenCode Console → Settings › Privacy 把 Regions 设为 Global（DeepSeek V4 系列等模型），或在 Console 查看用量额度。
+- 自建反代时确认已关闭 SSE 缓冲（见第 6 节）。
+
+**忘记管理员口令**
+
+- 停止容器后，用 SQLite 工具把 `data/opsdock.db` 里 `users` 表的 `password_hash` 置空：`UPDATE users SET password_hash='';`，重启后打开页面会重新进入“初始化管理员口令”。（该操作不影响其他数据。）
+
+## 9. 单实例与数据规模说明
+
+- 后端使用 SQLite（WAL 模式）+ 进程内 APScheduler，按单实例设计；支持 500+ 链接、200+ 命令模板、100+ 巡检目标。
+- 需要多实例 / 更大并发时，可设置 `DATABASE_URL` 使用 PostgreSQL，并自行把调度器拆到单实例运行。
+
+## 10. 相关文档
+
+- [README](../README.md) · [English README](../README.en.md)
+- [产品需求文档 PRD](PRD.md)
+- [V1 验收对照表](ACCEPTANCE.md)
+- [命令模板贡献指南](../templates/commands/README.md)
+- [更新日志](../CHANGELOG.md) · [安全策略](../SECURITY.md) · [贡献指南](../CONTRIBUTING.md)

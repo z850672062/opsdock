@@ -47,12 +47,20 @@
         <n-button @click="downloadBackup">
           <template #icon><n-icon :component="DownloadOutline" /></template>下载备份（zip）
         </n-button>
+        <p class="muted" style="font-size: 12px; margin-top: 10px">
+          恢复：停止容器后将备份 zip 解压覆盖 data/ 目录再启动（保留原 secret.key），详见部署文档。
+        </p>
       </section>
 
       <section class="card-surface pad">
         <h3>关于</h3>
-        <p>OpsDock（运维码头）v{{ settings?.version || '0.1.0' }} · MIT License</p>
+        <p>OpsDock（运维码头）v{{ settings?.version || '1.0.0' }} · MIT License</p>
         <p class="muted">把散落的运维平台、工具和设备，停靠到一个工作台。</p>
+        <div class="about-links">
+          <a href="https://github.com/z850672062/opsdock" target="_blank" rel="noopener">GitHub 仓库</a>
+          <a href="https://github.com/z850672062/opsdock/blob/main/docs/DEPLOYMENT.md" target="_blank" rel="noopener">部署与运维指南</a>
+          <a href="https://github.com/z850672062/opsdock/blob/main/docs/ACCEPTANCE.md" target="_blank" rel="noopener">V1 验收对照</a>
+        </div>
       </section>
     </div>
   </div>
@@ -144,4 +152,7 @@ function downloadBackup() {
 .pad h3 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
 .info-row { font-size: 13px; margin: 8px 0 14px; display: flex; gap: 8px; flex-wrap: wrap; }
 code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.about-links { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; margin-top: 8px; }
+.about-links a { color: var(--od-primary); text-decoration: none; }
+.about-links a:hover { text-decoration: underline; }
 </style>
