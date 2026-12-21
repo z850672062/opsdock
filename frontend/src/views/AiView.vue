@@ -227,7 +227,16 @@
         </div>
         <div class="grid2">
           <n-form-item label="名称" :show-feedback="false"><n-input v-model:value="pf.name" placeholder="如：OpenCode 订阅" /></n-form-item>
-          <n-form-item label="模型名" :show-feedback="false"><n-input v-model:value="pf.model" placeholder="如：deepseek-chat / gpt-5-codex" /></n-form-item>
+          <n-form-item :label="pfModels.length ? `模型名（已获取 ${pfModels.length} 个，可下拉选择或输入）` : '模型名'" :show-feedback="false">
+            <n-select
+              v-model:value="pf.model"
+              :options="modelOptions"
+              filterable
+              tag
+              clearable
+              placeholder="点击下方「测试连接」拉取模型列表，或直接输入模型名"
+            />
+          </n-form-item>
         </div>
         <n-form-item label="Base URL（OpenAI 兼容地址，一般以 /v1 结尾）" :show-feedback="false">
           <n-input v-model:value="pf.base_url" placeholder="如 https://opencode.ai/zen/v1（以服务商文档为准）" />
@@ -319,6 +328,7 @@ const providerSelectOptions = computed(() => [
   ...providers.value.map((p) => ({ label: `${p.name}${p.is_default ? '（默认）' : ''} · ${p.model}`, value: p.id })),
 ]);
 const inputPlaceholder = computed(() => (providers.value.length ? '输入消息，Enter 发送，Shift+Enter 换行' : '请先在“模型设置”中配置模型服务'));
+const modelOptions = computed(() => pfModels.value.map((m) => ({ label: m, value: m })));
 
 function riskLabel(r: string) {
   return r === 'high' ? '高风险' : r === 'medium' ? '中风险' : '低风险';
@@ -594,6 +604,7 @@ const testingId = ref<number | null>(null);
 const pfTesting = ref(false);
 const pfSaving = ref(false);
 const pfTestMsg = ref('');
+const pfModels = ref<string[]>([]);
 const pf = reactive({
   name: '',
   base_url: '',
@@ -612,6 +623,7 @@ function resetProviderForm() {
   pf.timeout = 60;
   pf.is_default = providers.value.length === 0;
   pfTestMsg.value = '';
+  pfModels.value = [];
 }
 async function openProviders() {
   showProviders.value = true;
@@ -631,6 +643,14 @@ function editProvider(p: AiProviderItem) {
   pf.timeout = p.timeout || 60;
   pf.is_default = p.is_default;
   pfTestMsg.value = '';
+  pfModels.value = [];
+  // 编辑时后台拉取一次该服务的模型列表（失败不影响编辑）
+  aiApi
+    .testProviderPayload({ base_url: p.base_url, api_key: '', provider_id: p.id })
+    .then((res) => {
+      if (res.ok && res.models.length && editingProviderId.value === p.id) pfModels.value = res.models;
+    })
+    .catch(() => undefined);
 }
 async function saveProvider() {
   if (!pf.name.trim() || !pf.base_url.trim() || !pf.model.trim()) {
@@ -683,8 +703,12 @@ async function testProviderForm() {
     const res = await aiApi.testProviderPayload({
       base_url: pf.base_url.trim(), api_key: pf.api_key, provider_id: editingProviderId.value,
     });
-    pfTestMsg.value = (res.ok ? '连接成功：' : '连接失败：') + res.message + (res.models.length ? `；可用模型：${res.models.slice(0, 10).join(', ')}` : '');
-    if (res.ok) message.success('连接成功');
+    if (res.ok && res.models.length) {
+      pfModels.value = res.models;
+      if (!pf.model.trim()) pf.model = res.models[0];
+    }
+    pfTestMsg.value = (res.ok ? '连接成功：' : '连接失败：') + res.message + (res.models.length ? `；已获取 ${res.models.length} 个模型，可在“模型名”下拉选择` : '');
+    if (res.ok) message.success('连接成功' + (res.models.length ? `，已获取 ${res.models.length} 个模型，可在下拉框选择` : ''));
     else message.error(res.message);
   } catch (err) {
     pfTestMsg.value = errorMessage(err);

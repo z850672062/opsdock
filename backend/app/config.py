@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="OPSDOCK_", env_file=".env", extra="ignore")
 
     app_name: str = "OpsDock"
-    version: str = "0.5.0"
+    version: str = "0.5.1"
     data_dir: str = str(REPO_ROOT / "data")
     secret_key: str = ""
     admin_passcode: str = ""
