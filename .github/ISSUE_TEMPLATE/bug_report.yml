@@ -1,0 +1,38 @@
+name: Bug report / 问题反馈
+description: Report a bug or unexpected behavior / 报告 Bug 或异常行为
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请确认已移除内网 IP、域名、口令、Token 等敏感信息。
+        Thanks! Please remove any internal IPs, hostnames, passwords or tokens before submitting.
+  - type: textarea
+    id: what
+    attributes:
+      label: 问题描述 / What happened
+      description: 发生了什么？期望的结果是什么？ / What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+  - type: input
+    id: version
+    attributes:
+      label: OpsDock 版本 / Version
+      placeholder: v0.4.4
+  - type: input
+    id: env
+    attributes:
+      label: 运行环境 / Environment
+      placeholder: Docker Desktop (Windows) / Docker Engine (Linux) / Python / Node
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 截图 / Logs or screenshots
+      render: text

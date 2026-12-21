@@ -1,9 +1,15 @@
 # OpsDock（运维码头）
 
+**简体中文** | [English](README.en.md)
+
 > 把散落的运维平台、工具和设备，停靠到一个工作台。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/status-M1%20done-brightgreen)
+![Status](https://img.shields.io/badge/status-M4%20done%20(v0.4.4)-brightgreen)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
+
+仓库地址：<https://github.com/z850672062/opsdock>
 
 OpsDock 是一个面向个人与小型团队的**开源自托管运维统一工作台**：一个界面搞定平台入口导航、常用小工具、网络拓扑、设备命令生成、一键巡检，以及能通过工具调用操作系统的 AI 助手。
 
@@ -24,6 +30,9 @@ OpsDock 是一个面向个人与小型团队的**开源自托管运维统一工�
 ## 快速开始（Docker）
 
 ```bash
+git clone https://github.com/z850672062/opsdock.git
+cd opsdock
+
 # 1. 准备数据目录（首次启动页面会引导设置管理员口令）
 cp .env.example .env        # 可选：修改时区、端口、主密钥等
 
@@ -90,7 +99,7 @@ npm run dev        # http://localhost:5173 ，/api 代理到 8080
 - 审计日志：登录、链接 / 分类写操作、导入、设置变更、备份等记录，可按动作筛选分页
 - 健康检查接口：`GET /api/v1/health`
 
-> 拓扑 `/topology`、命令生成器 `/commands`、一键巡检 `/inspection`、AI 助手 `/ai` 当前为占位页，按里程碑计划交付。
+> AI 助手 `/ai` 当前为占位页（M5 计划中）；链接导航、工具箱、命令生成器、网络拓扑、一键巡检均已可用。
 
 ## M2 已实现功能（命令生成器 `/commands`）
 
@@ -109,7 +118,7 @@ npm run dev        # http://localhost:5173 ，/api 代理到 8080
 
 - 多拓扑管理：拓扑列表（SVG 缩略预览、节点 / 连线数、版本与更新时间），新建空白 / 园区网示例 / 数据中心示例，复制、删除、JSON 导入导出
 - 画布编辑器（自绘 SVG，无额外前端图形库依赖）：
-  - 添加节点（路由器 / 交换机 / 防火墙 / 服务器 / 终端 / 云 / 自定义），拖动移动（支持多选一起移动）
+  - 添加节点（13 种类型：路由器 / 交换机 / 防火墙 / 服务器 / 存储 NAS / 终端 / 无线 AP / IP 电话 / 摄像头 / 打印机 / UPS 电源 / 云 / 自定义，线框图标 + 画布左下角图例），拖动移动（支持多选一起移动）
   - 从节点四个边缘圆点拖出连线；同一对节点可多条连线（自动错开）
   - 滚轮缩放、空白处拖动平移、适应画布
   - Shift + 拖动框选、Shift + 点击多选、Ctrl+C / Ctrl+V 复制粘贴、Delete 删除、Ctrl+Z / Ctrl+Y 撤销重做（40 步）
@@ -125,7 +134,7 @@ npm run dev        # http://localhost:5173 ，/api 代理到 8080
 - 巡检目标 5 类：URL 站点、TCP 端口、服务器（SSH）、网络设备（SNMP）、网络设备（SSH）；支持标签、关联平台链接（巡检后回写链接状态灯）、启停、高级配置 JSON（阈值 / 关键词 / 服务名单 / 采样秒数等按目标覆盖）
 - 凭据管理：SSH 用户名+密码 / 私钥、SNMP v1 / v2c、SNMPv3（SHA/MD5 + AES/DES）；AES-256-GCM 加密存储、界面不显示明文、被目标引用时不可删除；“格式检查”
 - 一键巡检：导航台全部链接 / 全部启用目标 / 按标签 / 勾选目标；后台线程池并发执行（默认 10 并发），结果页自动轮询进度；每个目标可单独“测试”
-- 导航台一键巡检：首页“巡检全部平台”按钮直接巡检所有平台链接并回写状态灯；新增 URL 目标时选择关联平台链接会自动填充名称与 URL
+- 导航台一键巡检：首页“巡检全部平台”按钮直接巡检所有平台链接并回写状态灯；新增 / 编辑巡检目标时选择关联平台链接会自动填充名称与主机 / IP（SNMP / SSH 等类型从链接 URL 中提取）
 - 巡检项：
   - URL：HTTP 状态码（2xx/3xx 通过、4xx 警告、5xx 失败）、响应耗时、重定向、SSL 证书剩余天数、关键词断言（包含 / 不包含）
   - TCP 端口：连通性与耗时
@@ -154,8 +163,8 @@ npm run dev        # http://localhost:5173 ，/api 代理到 8080
 opsdock/
 ├── backend/                 # FastAPI 后端
 │   ├── app/
-│   │   ├── routers/         # auth / links / tools / settings / audit / system
-│   │   ├── services/        # 书签解析、链接导入导出、设置存储
+│   │   ├── routers/         # auth / links / tools / commands / topology / inspection / settings / audit / system
+│   │   ├── services/        # 书签、命令渲染、巡检引擎、调度、报告、加密
 │   │   ├── models.py        # SQLAlchemy 模型
 │   │   ├── schemas.py       # Pydantic 模型
 │   │   ├── security.py      # 口令哈希、会话令牌
@@ -176,4 +185,6 @@ opsdock/
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 OpsDock contributors
+[MIT](LICENSE) © 2026 z850672062
+
+**简体中文** | [English](README.en.md)

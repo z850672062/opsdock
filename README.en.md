@@ -1,0 +1,190 @@
+# OpsDock
+
+**English** | [简体中文](README.md)
+
+> Dock all your scattered ops platforms, tools and devices into one workbench.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Status](https://img.shields.io/badge/status-M4%20done%20(v0.4.4)-brightgreen)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
+
+Repository: <https://github.com/z850672062/opsdock>
+
+OpsDock ("运维码头") is an **open-source, self-hosted, all-in-one operations workbench** for individuals and small teams. One interface for platform link navigation, handy tools, network topology maps, network device command generation, one-click inspection, and an AI assistant that operates the system through tool calls.
+
+- Chinese UI (V1) · one-command Docker deployment · all data stays on your own machine · MIT licensed
+- Product requirements document (Chinese): [`docs/PRD.md`](docs/PRD.md)
+
+## Roadmap
+
+| Milestone | Scope | Status |
+| --- | --- | --- |
+| M1 Foundation & Navigation | Auth / settings / audit, link navigation, bookmark import & export, toolbox (built-in tools + custom links) | ✅ Done (v0.1.0) |
+| M2 Command Generator | Template library, parameter forms, commented configs, AI fallback | ✅ Done (v0.2.0; AI fallback arrives with M5) |
+| M3 Network Topology | Drag-and-drop canvas, inspection status overlay, topology → config generation | ✅ Done (v0.3.0) |
+| M4 One-click Inspection | URL / port / SSH / SNMP inspection, scheduled tasks, HTML & Excel reports | ✅ Done (v0.4.0; Webhook notifications and other P1 items later) |
+| M5 AI Assistant | OpenAI-compatible models, tool calling, write-operation confirmation + audit | Planned |
+| M6 Release Polish | Backup restore, acceptance, docs, v1.0.0 | Planned |
+
+## Quick Start (Docker)
+
+```bash
+git clone https://github.com/z850672062/opsdock.git
+cd opsdock
+
+# 1. Prepare the data directory (the first launch walks you through setting an admin passcode)
+cp .env.example .env        # optional: timezone, port, master secret, etc.
+
+# 2. Build and start (the first build takes a few minutes)
+docker compose up -d --build
+
+# 3. Open in your browser
+#    http://localhost:8080
+#    Port 8080 in use? Add OPSDOCK_HOST_PORT=18080 to .env, run `docker compose up -d`,
+#    then open http://localhost:18080
+```
+
+- The first visit asks you to **initialize an administrator passcode** (at least 6 characters).
+- Data lives in `./data` (SQLite database, uploaded icons, cache and backups).
+- To change configuration, edit `.env` and run `docker compose up -d`; see [`.env.example`](.env.example) for all variables.
+
+### Slow networks / registry mirrors (common in mainland China)
+
+- Check Docker Desktop → Settings → Resources → Proxies: disable an unusable proxy or point it to a working local one; or add `registry-mirrors` under Docker Engine settings.
+- Or switch base images and package registries to local mirrors: copy `.env.example` to `.env`, uncomment the last "build network options" lines, then run `docker compose up -d --build`.
+- If `docker pull hello-world` works but `docker compose up --build` fails with `failed to fetch anonymous token ... auth.docker.io` (BuildKit is not using the proxy): pre-pull the base images `docker pull node:22-alpine` and `docker pull python:3.12-slim`, configure npm / pip mirrors in `.env`, then rebuild.
+
+> For production use, set a long random `OPSDOCK_SECRET_KEY` explicitly and back it up separately; when empty, the app generates `data/secret.key`. Losing the master key makes encrypted credentials unrecoverable.
+> OpsDock is designed for intranet / self-hosted use. For access beyond your LAN, put it behind Nginx / Caddy with HTTPS.
+
+### Development mode (without Docker)
+
+```bash
+# Backend (Python 3.10+, 3.12 recommended)
+cd backend
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8080
+
+# Frontend (another terminal, Node 20+)
+cd frontend
+npm install
+npm run dev        # http://localhost:5173 , /api proxied to :8080
+```
+
+## M1 — Navigation & Foundation
+
+### Link navigation (`/`)
+- Two-level categories: create / rename / reorder / delete (links fall back to "Uncategorized")
+- Link CRUD: name, URL, separate internal / external URLs, description, tags, category, pin, icon (auto favicon / custom URL / upload / letter fallback)
+- Search (name / URL / description / tags; press `/` to focus), filter by category / tag
+- Recent visits and click statistics, pinned section
+- Status dot showing the latest inspection result (wired in M4)
+- Drag-and-drop ordering and moving links across categories
+- Browser bookmark HTML import (preview, de-duplicate, create categories from folders), JSON import / export
+- Top-bar "Internal / External" mode switch (remembered in the browser)
+
+### Toolbox (`/tools`)
+17+ built-in tools (local calculations never leave the browser):
+
+- Network math: subnet / CIDR calculator, VLSM split, base conversion, mask / prefix conversion
+- Network queries (server-side): DNS lookup, TCP port check, SSL certificate viewer, HTTP headers check
+- Encoding / formatting: JSON format & validate, text diff, Base64 / URL codec, timestamp conversion, regex tester, hashes (MD5 / SHA-1 / SHA-256), JWT decoder, UUID / password generator
+- Ops cheat sheets: Cron expression parser & next runs, common ports reference
+- Custom external tool links: add / edit / delete / open
+
+### System
+- Initial admin passcode, login / logout / change passcode, login rate limiting (5 failures / 5 minutes)
+- Settings: site name, timezone, theme (light / dark / system); data backup download (zip)
+- Audit log: logins, link / category writes, imports, settings changes, backups; filterable and paginated
+- Health endpoint: `GET /api/v1/health`
+
+> The AI assistant page `/ai` is a placeholder planned for M5; link navigation, toolbox, command generator, topology and inspection are all available.
+
+## M2 — Command Generator (`/commands`)
+
+- 36 built-in templates: Huawei VRP, H3C Comware V7, Cisco IOS/IOS-XE, Ruijie RGOS × 9 common scenarios (create / delete VLAN, access, trunk, interface description & shutdown, VLANIF / SVI gateway, LACP aggregation, static / default route, show & save commands)
+- Library: keyword search (e.g. `vlan`, `trunk`, `聚合`, `静态路由`, `save`), vendor / category filters
+- Schema-driven forms: text / number / select / switch / port list / VLAN list / IPv4 with server-side validation (VLAN 1–4094, IP format, regex, ranges)
+- Port / VLAN helpers: `GE0/0/1-4,6` ranges expand automatically; VLAN lists are compacted per vendor (`10 20 30 to 32` / `10,20,30-32`)
+- Output: switch between annotated (with explanations) and clean command-only versions (comment lines stripped), one-click copy
+- Risk hints: medium / high risk banners; high-risk templates require a "I have verified" checkbox before copying
+- History: template / params / output recorded; refill parameters and regenerate; clear history
+- Template management: custom template CRUD, disable / clone built-in templates, JSON / YAML import & export
+- Generates text only — never connects to or pushes to devices; AI fallback entry is reserved for M5
+- Template sources live in `templates/commands/*.yaml`; contributions welcome (include `examples` — tests render every one)
+
+## M3 — Network Topology (`/topology`)
+
+- Multiple topologies: list with SVG thumbnails, node / edge counts, version and updated time; create blank / campus sample / data center sample; duplicate, delete, JSON import & export
+- Canvas editor (self-drawn SVG, no extra graph library dependency):
+  - Add nodes of 13 types (router / switch / firewall / server / storage NAS / terminal / wireless AP / IP phone / camera / printer / UPS / cloud / custom — outline icons plus a legend at the bottom-left), drag to move (multi-select supported)
+  - Drag from the four handles on a node edge to create links; multiple links between the same pair are offset automatically
+  - Mouse-wheel zoom, drag empty space to pan, fit to view
+  - Shift + drag to box-select, Shift + click to multi-select, Ctrl+C / Ctrl+V copy-paste, Delete to remove, Ctrl+Z / Ctrl+Y undo-redo (40 steps)
+- Node properties: name, type, vendor, model, management IP, linked platform link, tags, notes; quick actions: open linked page, copy IP, generate config
+- Edge properties: local / peer interface, bandwidth, aggregation group, label, description, color, thickness, dashed
+- Auto-save (1.2 s debounce) + explicit save + status hint; optimistic locking on version with conflict prompt ("reload / overwrite remote")
+- Status overlay: node status dot colored by the inspection result of its linked platform link
+- Topology → config generation: select a node → choose a template filtered by vendor → management IP, interfaces collected from links and node name are prefilled on the generate page
+- Export: topology JSON, SVG image
+
+## M4 — One-click Inspection (`/inspection`)
+
+- 5 target types: URL, TCP port, server (SSH), network device (SNMP), network device (SSH); tags, linked platform link (writes status back to the link status dot), enable / disable, advanced JSON config (thresholds / keywords / services / sampling interval per target)
+- Credentials: SSH username + password / private key, SNMP v1 / v2c, SNMPv3 (SHA / MD5 + AES / DES); AES-256-GCM encrypted at rest, never shown in plaintext, cannot be deleted while referenced; "format check"
+- One-click runs: all nav links / all enabled targets / by tag / selected targets; background thread pool (10 concurrent), result page polls progress; each target can be tested individually
+- Inspect all nav links: the "Inspect all platforms" button on the home page checks every platform link and writes back status dots; linking a platform link when creating / editing a target auto-fills name and host / IP (extracted from the link URL for SNMP / SSH / port targets)
+- Checks:
+  - URL: HTTP status (2xx/3xx OK, 4xx WARN, 5xx FAIL), latency, redirects, SSL certificate days remaining, keyword assertion (contains / not contains)
+  - TCP port: reachability and latency
+  - Server (SSH): login, system info, CPU (/proc/stat sampling), memory, per-mount disk usage, key services, NTP sync
+  - Network device (SNMP v1/v2c/v3): reachability, interface up/down, bandwidth utilization and error / discard delta sampling, CPU / memory / temperature for Huawei / H3C / Cisco (vendor MIBs)
+  - Network device (SSH): version / uptime, interface brief, CPU / memory (vendor command parsing, auto vendor detection)
+- Results: grouped by target with status badges, messages and durations; "abnormal only" filter; auto-refresh while running
+- Expandable results: click any check row to see the full error / explanation and metrics JSON; target headers show the address with an "Open link" button to verify in a new tab
+- Host services: when a URL / port target uses `localhost` / `127.0.0.1` and fails inside the container, OpsDock retries via `host.docker.internal` (Docker Desktop); the browser "Open link" button still uses the original URL
+- Self-signed HTTPS friendly: on certificate verification failure the check retries without verification and reports a separate "SSL trust" warning; certificate expiry days also work for self-signed certs
+- Reports: self-contained HTML (printable to PDF from the browser) and Excel (Summary / Details / Abnormal sheets); no credentials in reports
+- Schedules: 5-field Cron, scope, enable / disable, last / next run time; in-process APScheduler; enabled jobs are restored on startup
+- Status write-back: linked targets update the link status dot (OK / WARN / FAIL) and checked time, reflected on the home page and topology status overlay
+
+> Known limitations: Webhook notifications, trend charts, optical power / asset serials, config-baseline diff and AI inspection summaries are planned (P1+ in the PRD). SSH / SNMP parsing targets common vendor outputs and has not been verified on real hardware yet — feedback welcome.
+
+## Tech Stack
+
+- Frontend: Vue 3 + TypeScript + Vite + Pinia + Vue Router + Naive UI
+- Backend: Python 3.12 + FastAPI + SQLAlchemy 2 + Pydantic v2 + SQLite (WAL; `DATABASE_URL` switches to PostgreSQL)
+- Deployment: Docker multi-stage build, a single container serves the SPA and `/api`
+
+## Project Structure
+
+```
+opsdock/
+├── backend/                 # FastAPI backend
+│   ├── app/
+│   │   ├── routers/         # auth / links / tools / commands / topology / inspection / settings / audit / system
+│   │   ├── services/        # bookmarks, command rendering, inspection engine, scheduler, reports, crypto
+│   │   ├── models.py        # SQLAlchemy models
+│   │   ├── schemas.py       # Pydantic schemas
+│   │   ├── security.py      # password hashing, session tokens
+│   │   └── main.py          # app entry + static hosting
+│   └── tests/               # pytest
+├── frontend/                # Vue 3 SPA
+│   └── src/{views,tools,components,layouts,stores,api,utils}
+├── templates/commands/      # built-in command templates (YAML, one file per vendor)
+├── docs/PRD.md              # product requirements document (Chinese)
+├── Dockerfile / docker-compose.yml
+├── LICENSE (MIT) · THIRD_PARTY_NOTICES.md · CONTRIBUTING.md · SECURITY.md · CHANGELOG.md
+```
+
+## Contributing
+
+Issues and PRs are welcome! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`SECURITY.md`](SECURITY.md) first.
+Check that any new dependency's license is compatible with MIT and update [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+## License
+
+[MIT](LICENSE) © 2026 z850672062
+
+**English** | [简体中文](README.md)

@@ -2,7 +2,7 @@
 .gitignore
 **/node_modules
 frontend/dist
-data
+data*
 **/__pycache__
 **/*.pyc
 .pytest_cache
