@@ -167,6 +167,19 @@ opsdock.example.com {
 - 使用 OpenCode Go 订阅（`https://opencode.ai/inference/go/openai/v1`）：OpsDock 已自动发送 `x-opencode-session` 与自有 User-Agent。若报地区 / 权限错误，请到 OpenCode Console → Settings › Privacy 把 Regions 设为 Global（DeepSeek V4 系列等模型），或在 Console 查看用量额度。
 - 自建反代时确认已关闭 SSE 缓冲（见第 6 节）。
 
+**登录或任何写操作报 500，日志是 `sqlite3.OperationalError: database is locked`**
+
+- 原因：SQLite 同一时间只允许一个写入者。常见于：① 之前强制 kill / 容器异常退出后，旧容器进程或 `-shm` 锁状态残留在 WSL 里；② 同时运行了多个 opsdock 容器挂载同一个 `data/`；③ Windows 上用数据库工具打开了 `data/opsdock.db`。
+- 处理（数据安全，先备份）：
+  ```powershell
+  docker compose down
+  docker ps -a --filter "name=opsdock"        # 确认没有多余的 opsdock 容器在跑，有就 docker rm -f
+  Copy-Item -Recurse data data-backup-2
+  Remove-Item data\opsdock.db-shm -ErrorAction SilentlyContinue   # 仅删 -shm（会自动重建），不要先删 -wal
+  ```
+  然后退出 Docker Desktop → 管理员 PowerShell 执行 `wsl --shutdown` → 重新启动 Docker Desktop → `docker compose up -d`。
+- 如果仍 locked：确认 Windows 侧没有程序打开着 `data/opsdock.db`；还不行可在备份后停服删除 `opsdock.db-wal` 与 `opsdock.db-shm` 再启动（会丢失最后一次 checkpoint 之后的极少量写入，业务数据通常已在主库中）。
+
 **忘记管理员口令**
 
 - 停止容器后，用 SQLite 工具把 `data/opsdock.db` 里 `users` 表的 `password_hash` 置空：`UPDATE users SET password_hash='';`，重启后打开页面会重新进入“初始化管理员口令”。（该操作不影响其他数据。）
