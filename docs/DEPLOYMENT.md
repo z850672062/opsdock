@@ -167,6 +167,36 @@ opsdock.example.com {
 - 使用 OpenCode Go 订阅（`https://opencode.ai/inference/go/openai/v1`）：OpsDock 已自动发送 `x-opencode-session` 与自有 User-Agent。若报地区 / 权限错误，请到 OpenCode Console → Settings › Privacy 把 Regions 设为 Global（DeepSeek V4 系列等模型），或在 Console 查看用量额度。
 - 自建反代时确认已关闭 SSE 缓冲（见第 6 节）。
 
+**Docker Desktop（Windows）上 `database is locked` 反复出现 / 容器停止卡死**
+
+- 原因：Windows 目录通过 bind mount（`./data:/data`）挂进 WSL 后，SQLite WAL 依赖的 POSIX 文件锁在 9p/virtiofs 挂载上并不可靠；容器被强制 kill / 异常退出后容易出现锁状态残留，导致所有写操作（登录写审计、保存设置等）报 locked，且容器可能无法正常停止。
+- **根治办法：把数据目录换成 Docker 命名卷**（数据放在 WSL 的 Linux 文件系统里，锁可靠），原来的 `./data` 留作备份。在本机建一个 `docker-compose.override.yml`（已被 .gitignore 忽略，不会提交）：
+
+  ```yaml
+  services:
+    opsdock:
+      volumes:
+        - opsdock_data:/data
+  volumes:
+    opsdock_data:
+      external: true
+  ```
+
+  一次性迁移命令（PowerShell）：
+
+  ```powershell
+  cd C:\souikunn\vibecoding\OpsDock
+  docker compose down
+  Copy-Item -Recurse data data-backup-3
+  docker volume create opsdock_data
+  docker run --rm -u root --entrypoint sh -v opsdock_data:/to -v "C:\souikunn\vibecoding\OpsDock\data:/from" opsdock/opsdock:latest -c "cp -av /from/. /to/ && chown -R 10001:10001 /to"
+  # 写入上面的 docker-compose.override.yml 后：
+  docker compose up -d
+  ```
+
+- 迁移后备份方式：应用内「设置 → 数据备份」下载 zip 不变；也可以把卷里的数据拷回宿主机目录：
+  `docker run --rm -u root --entrypoint sh -v opsdock_data:/from -v "C:\souikunn\vibecoding\OpsDock\data:/to" opsdock/opsdock:latest -c "cp -av /from/. /to/"`
+
 **登录或任何写操作报 500，日志是 `sqlite3.OperationalError: database is locked`**
 
 - 原因：SQLite 同一时间只允许一个写入者。常见于：① 之前强制 kill / 容器异常退出后，旧容器进程或 `-shm` 锁状态残留在 WSL 里；② 同时运行了多个 opsdock 容器挂载同一个 `data/`；③ Windows 上用数据库工具打开了 `data/opsdock.db`。

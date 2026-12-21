@@ -12,6 +12,9 @@ node_modules/
 frontend/dist/
 *.tsbuildinfo
 
+# Local compose overrides
+docker-compose.override.yml
+
 # Data & secrets
 data/
 data-*/
