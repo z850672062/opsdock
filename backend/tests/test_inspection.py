@@ -480,3 +480,52 @@ def test_url_self_signed_cert_fallback():
         assert keys2["http_status"] == "OK" and keys2["ssl_trust"] == "OK"
     finally:
         server.shutdown()
+
+
+def test_localhost_rewrite_and_fallback(monkeypatch):
+    import httpx
+
+    assert inspection._is_local_url("http://localhost:5173/dashboard")
+    assert inspection._is_local_url("https://127.0.0.1:8443/")
+    assert not inspection._is_local_url("http://10.0.0.5/")
+    assert inspection._to_host_docker_internal("http://localhost:5173/dashboard") == "http://host.docker.internal:5173/dashboard"
+    assert inspection._to_host_docker_internal("https://127.0.0.1:8443/x") == "https://host.docker.internal:8443/x"
+
+    calls = []
+
+    def fake_http_get(url, timeout, verify):
+        calls.append(url)
+        if "host.docker.internal" in url:
+            return 200, url, 0, b"ok dashboard"
+        raise httpx.ConnectError("[Errno 111] Connection refused")
+
+    monkeypatch.setattr(inspection, "_http_get", fake_http_get)
+    results = inspection.check_url({"host": "http://localhost:5173/"}, inspection.merged_config("url", {}))
+    by_key = {r["check_key"]: r for r in results}
+    assert by_key["http_status"]["status"] == "OK"
+    assert by_key["http_status"]["value"]["host_rewritten"] is True
+    assert "host.docker.internal" in by_key["http_status"]["message"]
+    assert calls == ["http://localhost:5173/", "http://host.docker.internal:5173/"]
+
+    calls.clear()
+    results = inspection.check_url({"host": "http://10.0.0.9/"}, inspection.merged_config("url", {}))
+    assert results[0]["status"] == "FAIL" and calls == ["http://10.0.0.9/"]
+
+    # TCP port fallback for localhost
+    class FakeSock:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_conn(addr, timeout=None):
+        if addr[0] == "localhost":
+            raise ConnectionRefusedError("[Errno 111] Connection refused")
+        if addr[0] == "host.docker.internal":
+            return FakeSock()
+        raise OSError("unexpected host")
+
+    monkeypatch.setattr(inspection.socket, "create_connection", fake_conn)
+    res = inspection.check_port({"host": "localhost", "port": 5173}, inspection.merged_config("port", {}))
+    assert res[0]["status"] == "OK" and res[0]["value"]["host_rewritten"] is True

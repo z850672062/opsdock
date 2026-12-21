@@ -143,6 +143,25 @@ def _fetch_cert_info(host: str, port: int = 443, timeout: float = 5.0) -> dict[s
         return {"error": str(exc)}
 
 
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
+
+
+def _is_local_host(host: str) -> bool:
+    return (host or "").strip().lower().strip("[]") in {"localhost", "127.0.0.1", "::1"}
+
+
+def _is_local_url(url: str) -> bool:
+    try:
+        return _is_local_host(httpx.URL(url).host or "")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _to_host_docker_internal(url: str) -> str:
+    """把 URL 里的 localhost / 127.0.0.1 换回 Docker 宿主机的 host.docker.internal（容器内访问宿主机服务）。"""
+    return re.sub(r"^(https?://)(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)", r"\1host.docker.internal", url, count=1, flags=re.I)
+
+
 def _http_get(url: str, timeout: float, verify: bool) -> tuple[int, str, int, bytes]:
     headers = {"User-Agent": "Mozilla/5.0 (compatible; OpsDock-Inspect/1.0)"}
     with httpx.Client(timeout=timeout, follow_redirects=True, headers=headers, verify=verify) as client:
@@ -177,18 +196,39 @@ def check_url(target: dict[str, Any], cfg: dict[str, Any]) -> list[dict[str, Any
     body = b""
     error: str | None = None
     ssl_trust_issue: str | None = None
-    try:
+    host_rewritten = False
+    used_url = url
+    candidates = [url]
+    if _is_local_url(url):
+        alt = _to_host_docker_internal(url)
+        if alt and alt != url:
+            candidates.append(alt)
+    last_exc: Exception | None = None
+    for cand in candidates:
+        ssl_trust_issue = None
         try:
-            status_code, final_url, redirects, body = _http_get(url, timeout, verify)
+            try:
+                if verify:
+                    status_code, final_url, redirects, body = _http_get(cand, timeout, True)
+                else:
+                    status_code, final_url, redirects, body = _http_get(cand, timeout, False)
+            except Exception as exc:  # noqa: BLE001
+                if verify and _is_cert_error(exc):
+                    # 内网常见自签名证书：忽略证书校验再试一次，同时记录“证书不受信任”警告
+                    ssl_trust_issue = "证书校验未通过（自签名或不受信任的证书）"
+                    status_code, final_url, redirects, body = _http_get(cand, timeout, False)
+                else:
+                    raise
+            used_url = cand
+            host_rewritten = cand != url
+            break
         except Exception as exc:  # noqa: BLE001
-            if verify and _is_cert_error(exc):
-                # 内网常见自签名证书：忽略证书校验再试一次，同时记录“证书不受信任”警告
-                ssl_trust_issue = "证书校验未通过（自签名或不受信任的证书）"
-                status_code, final_url, redirects, body = _http_get(url, timeout, False)
-            else:
-                raise
-    except Exception as exc:  # noqa: BLE001
-        error = str(exc)
+            last_exc = exc
+            continue
+    else:
+        error = str(last_exc) if last_exc is not None else "无响应"
+    if not error and host_rewritten:
+        final_url = final_url or used_url
     elapsed_ms = int((time.perf_counter() - started) * 1000)
     if error or status_code is None:
         return [_res("http_status", "HTTP 访问", "FAIL", f"请求失败：{error or '无响应'}", {"url": url}, elapsed_ms)]
@@ -200,12 +240,17 @@ def check_url(target: dict[str, Any], cfg: dict[str, Any]) -> list[dict[str, Any
         st = "WARN"
     else:
         st = "OK"
+    extra_notes = ""
+    if ssl_trust_issue:
+        extra_notes += "（证书校验未通过，已忽略）"
+    if host_rewritten:
+        extra_notes += "（已自动改用 host.docker.internal 访问宿主机服务）"
     out.append(
         _res(
             "http_status", "HTTP 状态码", st,
-            f"HTTP {status_code}" + (f"（重定向 {redirects} 次，最终地址 {final_url}）" if redirects else "")
-            + ("（证书校验未通过，已忽略）" if ssl_trust_issue else ""),
-            {"status_code": status_code, "redirects": redirects, "final_url": final_url, "elapsed_ms": elapsed_ms},
+            f"HTTP {status_code}" + (f"（重定向 {redirects} 次，最终地址 {final_url}）" if redirects else "") + extra_notes,
+            {"status_code": status_code, "redirects": redirects, "final_url": final_url,
+             "elapsed_ms": elapsed_ms, "host_rewritten": host_rewritten, "checked_url": used_url},
         )
     )
     if ssl_trust_issue:
@@ -252,15 +297,27 @@ def check_port(target: dict[str, Any], cfg: dict[str, Any]) -> list[dict[str, An
     port = int(target.get("port") or 0)
     timeout = float(cfg.get("timeout") or 5)
     started = time.perf_counter()
+    host_rewritten = False
     try:
-        with socket.create_connection((host, port), timeout=timeout):
-            pass
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                pass
+        except OSError as exc:
+            if _is_local_host(host):
+                # 容器内访问宿主机服务：localhost 连不上时改用 host.docker.internal 重试
+                with socket.create_connection(("host.docker.internal", port), timeout=timeout):
+                    pass
+                host_rewritten = True
+            else:
+                raise exc
     except OSError as exc:
         return [_res("tcp", "TCP 端口连通", "FAIL", f"连接 {host}:{port} 失败：{exc}", {"host": host, "port": port}, int((time.perf_counter() - started) * 1000))]
     latency = int((time.perf_counter() - started) * 1000)
     warn = float(cfg.get("latency_warn_ms") or 1000)
     st = "WARN" if latency >= warn else "OK"
-    return [_res("tcp", "TCP 端口连通", st, f"{host}:{port} 可连接，耗时 {latency} ms", {"host": host, "port": port, "latency_ms": latency}, latency)]
+    note = "（已自动改用 host.docker.internal 访问宿主机服务）" if host_rewritten else ""
+    return [_res("tcp", "TCP 端口连通", st, f"{host}:{port} 可连接，耗时 {latency} ms{note}",
+                 {"host": host, "port": port, "latency_ms": latency, "host_rewritten": host_rewritten}, latency)]
 
 
 # ---------------------------------------------------------------- SSH helpers

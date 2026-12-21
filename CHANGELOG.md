@@ -2,6 +2,13 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.3] - 2026-12-21
+
+### 修复
+
+- URL / TCP 端口巡检遇到 `localhost`、`127.0.0.1`、`::1` 且容器内连接失败时，自动改用 `host.docker.internal` 重试访问宿主机上的服务（例如本机的 IT 资产管理系统 dev server），成功时在说明中标明；非本地地址行为不变
+- docker-compose 增加 `extra_hosts: host.docker.internal:host-gateway`，兼容 Linux Docker 引擎
+
 ## [0.4.2] - 2026-12-21
 
 ### 新增

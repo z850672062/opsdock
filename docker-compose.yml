@@ -20,4 +20,6 @@ services:
       # - OPSDOCK_SECRET_KEY=please-change-to-a-long-random-string
       # 可选：首次启动的管理员口令；不设置则在首次访问页面时设置
       # - OPSDOCK_ADMIN_PASSCODE=
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
