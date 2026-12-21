@@ -319,6 +319,9 @@ def test_run_url_targets_and_reports():
             assert s["checks"]["ok"] >= 6 and s["checks"]["warn"] >= 1 and s["checks"]["fail"] >= 2
 
             res = detail["results"]
+            ok_results = [x for x in res if x["target_name"] == "站点首页"]
+            assert ok_results and all(x["target_host"] == f"http://127.0.0.1:{port}/" for x in ok_results)
+            assert all(x["link_id"] == link_id for x in ok_results)
             def status_of(target_name, check_key):
                 hits = [x["status"] for x in res if x["target_name"] == target_name and x["check_key"] == check_key]
                 assert hits, (target_name, check_key)
@@ -409,6 +412,8 @@ def test_run_scope_links_inspects_nav_links():
             assert s["targets"] == {"ok": 1, "warn": 1, "fail": 0, "error": 0}, s
             names = {x["target_name"] for x in detail["results"]}
             assert names == {"首页平台", "404 平台"}
+            assert all(str(x.get("target_host") or "").startswith("http://127.0.0.1") for x in detail["results"])
+            assert all(x.get("link_id") in (ok_link["id"], bad_link["id"]) for x in detail["results"])
             # link status write-back
             links = {l["name"]: l for l in c.get("/api/v1/links", params={"kind": "portal"}).json()}
             assert links["首页平台"]["status"] == "ok" and links["首页平台"]["status_checked_at"] is not None
@@ -418,5 +423,60 @@ def test_run_scope_links_inspects_nav_links():
                 c.delete(f"/api/v1/links/{l['id']}")
             # no links -> 400
             assert c.post("/api/v1/inspection/runs", json={"scope": {"type": "links"}}).status_code == 400
+    finally:
+        server.shutdown()
+
+
+def test_url_self_signed_cert_fallback():
+    import datetime as dt
+    import ipaddress
+    import os
+    import ssl as _ssl
+    import tempfile
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
+    now = dt.datetime.now(dt.timezone.utc)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - dt.timedelta(days=1))
+        .not_valid_after(now + dt.timedelta(days=60))
+        .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+        .sign(key, hashes.SHA256())
+    )
+    tmp = tempfile.mkdtemp(prefix="opsdock-tls-")
+    cert_file = os.path.join(tmp, "cert.pem")
+    key_file = os.path.join(tmp, "key.pem")
+    with open(cert_file, "wb") as f:
+        f.write(cert.public_bytes(serialization.Encoding.PEM))
+    with open(key_file, "wb") as f:
+        f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()))
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    ctx = _ssl.SSLContext(_ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(cert_file, key_file)
+    server.socket = ctx.wrap_socket(server.socket, server_side=True)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        results = inspection.check_url({"host": f"https://127.0.0.1:{port}/"}, inspection.merged_config("url", {}))
+        by_key = {r["check_key"]: r for r in results}
+        assert by_key["http_status"]["status"] == "OK", by_key
+        assert by_key["ssl_trust"]["status"] == "WARN"
+        assert by_key["ssl_cert"]["status"] == "OK" and by_key["ssl_cert"]["value"]["days_remaining"] >= 50
+        assert by_key["ssl_cert"]["value"]["self_signed"] is True
+
+        results2 = inspection.check_url({"host": f"https://127.0.0.1:{port}/"}, inspection.merged_config("url", {"verify_ssl": False}))
+        keys2 = {r["check_key"]: r["status"] for r in results2}
+        assert keys2["http_status"] == "OK" and keys2["ssl_trust"] == "OK"
     finally:
         server.shutdown()

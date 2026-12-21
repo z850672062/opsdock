@@ -106,56 +106,87 @@ def _fmt_uptime(seconds: float | None) -> str:
 # ---------------------------------------------------------------- URL / port
 
 def _fetch_cert_info(host: str, port: int = 443, timeout: float = 5.0) -> dict[str, Any]:
+    """读取证书信息（不校验证书链，内网自签名证书也能查看到期时间）。"""
     try:
         ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
         with socket.create_connection((host, port), timeout=timeout) as sock:
             with ctx.wrap_socket(sock, server_hostname=host) as ssock:
-                cert = ssock.getpeercert()
-        if not cert:
+                der = ssock.getpeercert(binary_form=True)
+        if not der:
             return {"error": "未获取到证书"}
+        from cryptography import x509
 
-        def flatten(tuples: Any) -> dict[str, str]:
+        cert = x509.load_der_x509_certificate(der)
+
+        def attrs(name: Any) -> dict[str, str]:
             out: dict[str, str] = {}
-            for item in tuples or ():
-                for k, v in item:
-                    out.setdefault(str(k), str(v))
+            for attr in name:
+                key = getattr(attr.oid, "_name", None) or attr.oid.dotted_string
+                out.setdefault(str(key), str(attr.value))
             return out
 
-        nb = parsedate_to_datetime(cert["notBefore"])
-        na = parsedate_to_datetime(cert["notAfter"])
+        nb = getattr(cert, "not_valid_before_utc", None) or cert.not_valid_before.replace(tzinfo=timezone.utc)
+        na = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after.replace(tzinfo=timezone.utc)
         now = datetime.now(timezone.utc)
+        subject = attrs(cert.subject)
+        issuer = attrs(cert.issuer)
         return {
-            "subject": flatten(cert.get("subject")),
-            "issuer": flatten(cert.get("issuer")),
-            "not_before": nb.isoformat(),
-            "not_after": na.isoformat(),
+            "subject": subject, "issuer": issuer,
+            "not_before": nb.isoformat(), "not_after": na.isoformat(),
             "days_remaining": (na - now).days,
-            "serial": str(cert.get("serialNumber", "")),
+            "serial": format(cert.serial_number, "x"),
+            "self_signed": subject == issuer,
         }
     except Exception as exc:  # noqa: BLE001
         return {"error": str(exc)}
 
 
+def _http_get(url: str, timeout: float, verify: bool) -> tuple[int, str, int, bytes]:
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; OpsDock-Inspect/1.0)"}
+    with httpx.Client(timeout=timeout, follow_redirects=True, headers=headers, verify=verify) as client:
+        with client.stream("GET", url) as resp:
+            body = b""
+            for chunk in resp.iter_bytes():
+                body += chunk
+                if len(body) >= 256 * 1024:
+                    break
+            return resp.status_code, str(resp.url), len(resp.history), body
+
+
+def _is_cert_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    if "certificate_verify_failed" in text or "certificate verify failed" in text:
+        return True
+    cause = getattr(exc, "__cause__", None)
+    return isinstance(cause, ssl.SSLCertVerificationError) or isinstance(exc, ssl.SSLError)
+
+
 def check_url(target: dict[str, Any], cfg: dict[str, Any]) -> list[dict[str, Any]]:
     url = str(target.get("host") or "")
     timeout = float(cfg.get("timeout") or 10)
+    verify = cfg.get("verify_ssl", True)
+    if isinstance(verify, str):
+        verify = verify.strip().lower() not in ("0", "false", "no", "off", "")
+    verify = bool(verify)
     started = time.perf_counter()
     status_code: int | None = None
     final_url = ""
     redirects = 0
     body = b""
     error: str | None = None
+    ssl_trust_issue: str | None = None
     try:
-        headers = {"User-Agent": "Mozilla/5.0 (compatible; OpsDock-Inspect/1.0)"}
-        with httpx.Client(timeout=timeout, follow_redirects=True, headers=headers) as client:
-            with client.stream("GET", url) as resp:
-                status_code = resp.status_code
-                final_url = str(resp.url)
-                redirects = len(resp.history)
-                for chunk in resp.iter_bytes():
-                    body += chunk
-                    if len(body) >= 256 * 1024:
-                        break
+        try:
+            status_code, final_url, redirects, body = _http_get(url, timeout, verify)
+        except Exception as exc:  # noqa: BLE001
+            if verify and _is_cert_error(exc):
+                # 内网常见自签名证书：忽略证书校验再试一次，同时记录“证书不受信任”警告
+                ssl_trust_issue = "证书校验未通过（自签名或不受信任的证书）"
+                status_code, final_url, redirects, body = _http_get(url, timeout, False)
+            else:
+                raise
     except Exception as exc:  # noqa: BLE001
         error = str(exc)
     elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -172,10 +203,16 @@ def check_url(target: dict[str, Any], cfg: dict[str, Any]) -> list[dict[str, Any
     out.append(
         _res(
             "http_status", "HTTP 状态码", st,
-            f"HTTP {status_code}" + (f"（重定向 {redirects} 次，最终地址 {final_url}）" if redirects else ""),
+            f"HTTP {status_code}" + (f"（重定向 {redirects} 次，最终地址 {final_url}）" if redirects else "")
+            + ("（证书校验未通过，已忽略）" if ssl_trust_issue else ""),
             {"status_code": status_code, "redirects": redirects, "final_url": final_url, "elapsed_ms": elapsed_ms},
         )
     )
+    if ssl_trust_issue:
+        out.append(_res("ssl_trust", "SSL 证书信任", "WARN", ssl_trust_issue + "（已忽略证书校验完成可用性检查）",
+                        {"verify_ssl": verify}))
+    elif not verify:
+        out.append(_res("ssl_trust", "SSL 证书信任", "OK", "已按配置关闭证书校验（verify_ssl=false）", {"verify_ssl": False}))
     lt_warn = float(cfg.get("latency_warn_ms") or 2000)
     lt_fail = float(cfg.get("latency_fail_ms") or 5000)
     out.append(_res("latency", "响应耗时", judge_high(elapsed_ms, lt_warn, lt_fail), f"{elapsed_ms} ms", {"latency_ms": elapsed_ms}, elapsed_ms))
@@ -192,8 +229,10 @@ def check_url(target: dict[str, Any], cfg: dict[str, Any]) -> list[dict[str, Any
             cw = int(cfg.get("cert_warn_days") or 30)
             cf = int(cfg.get("cert_fail_days") or 7)
             st = "FAIL" if days < cf else "WARN" if days < cw else "OK"
-            out.append(_res("ssl_cert", "SSL 证书", st, f"剩余 {days} 天（到期 {str(cert.get('not_after', ''))[:10]}）", {
-                "days_remaining": days, "not_after": cert.get("not_after"), "subject": cert.get("subject"), "issuer": cert.get("issuer"),
+            note = "（自签名证书）" if cert.get("self_signed") else ""
+            out.append(_res("ssl_cert", "SSL 证书", st, f"剩余 {days} 天{note}（到期 {str(cert.get('not_after', ''))[:10]}）", {
+                "days_remaining": days, "not_after": cert.get("not_after"), "subject": cert.get("subject"),
+                "issuer": cert.get("issuer"), "self_signed": cert.get("self_signed", False),
             }))
 
     kw = str(cfg.get("keyword") or "").strip()

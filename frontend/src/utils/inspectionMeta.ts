@@ -71,7 +71,7 @@ export function runDuration(run: { started_at?: string | null; finished_at?: str
 }
 
 export const TARGET_CONFIG_HINTS: Record<string, string> = {
-  url: '{"timeout": 10, "keyword": "关键字", "keyword_mode": "contains|not_contains", "latency_warn_ms": 2000, "latency_fail_ms": 5000, "cert_warn_days": 30, "cert_fail_days": 7}',
+  url: '{"timeout": 10, "verify_ssl": true, "keyword": "关键字", "keyword_mode": "contains|not_contains", "latency_warn_ms": 2000, "latency_fail_ms": 5000, "cert_warn_days": 30, "cert_fail_days": 7}',
   port: '{"timeout": 5, "latency_warn_ms": 1000}',
   server_ssh: '{"timeout": 10, "services": "sshd,nginx", "cpu_warn": 80, "cpu_fail": 90, "mem_warn": 80, "mem_fail": 90, "disk_warn": 80, "disk_fail": 90}',
   netdev_snmp: '{"timeout": 3, "retries": 1, "sample_seconds": 3, "interfaces_monitored": "", "cpu_warn": 80, "cpu_fail": 90, "mem_warn": 80, "mem_fail": 90, "temp_warn": 65, "temp_fail": 75, "util_warn": 80, "util_fail": 95, "err_delta_warn": 100}',

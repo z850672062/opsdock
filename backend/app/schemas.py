@@ -701,6 +701,9 @@ class ResultOut(ORMModel):
     value: dict[str, Any] | None
     message: str
     duration_ms: int
+    target_host: str | None = None
+    target_port: int | None = None
+    link_id: int | None = None
 
 
 class CheckResultOut(BaseModel):

@@ -376,7 +376,32 @@ def get_run(run_id: int, db: Session = Depends(get_db)) -> RunDetailOut:
         select(InspectionResult).where(InspectionResult.run_id == run_id).order_by(InspectionResult.id)
     ).all()
     out = RunDetailOut.model_validate(run)
-    out.results = [ResultOut.model_validate(r) for r in results]
+    is_links_scope = (run.scope or {}).get("type") == "links"
+    target_cache: dict[int, Any] = {}
+    link_cache: dict[int, Any] = {}
+    enriched: list[ResultOut] = []
+    for r in results:
+        item = ResultOut.model_validate(r)
+        tid = r.target_id
+        if tid is not None:
+            if is_links_scope:
+                if tid not in link_cache:
+                    link_cache[tid] = db.get(Link, tid)
+                link = link_cache[tid]
+                if link is not None:
+                    item.target_host = link.url_internal or link.url
+                    item.link_id = link.id
+            else:
+                if tid not in target_cache:
+                    target_cache[tid] = db.get(InspectionTarget, tid)
+                tgt = target_cache[tid]
+                if tgt is not None:
+                    item.target_host = tgt.host
+                    item.target_port = tgt.port
+                    if tgt.link_id:
+                        item.link_id = tgt.link_id
+        enriched.append(item)
+    out.results = enriched
     return out
 
 

@@ -420,6 +420,9 @@ export interface CheckResultItem {
   value: any;
   message: string;
   duration_ms: number;
+  target_host?: string | null;
+  target_port?: number | null;
+  link_id?: number | null;
 }
 
 export interface RunDetail extends RunItem {
