@@ -2,6 +2,13 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.5.3] - 2026-12-21
+
+### 修复
+
+- 适配 OpenCode Go 网关：对 opencode.ai 的模型服务自动附加 `x-opencode-session` 请求头（每个会话一个稳定 ID，用于路由与提示缓存；命令生成使用独立固定会话）；修复 `HTTP 400 MissingSessionID`
+- 所有模型请求使用自有 User-Agent（`OpsDock/<version>`），替代 httpx 默认 UA，符合 OpenCode Go 对客户端的要求；其他服务商不受影响
+
 ## [0.5.2] - 2026-12-21
 
 ### 修复

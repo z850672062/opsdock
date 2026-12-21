@@ -78,18 +78,34 @@ def _chat_url(p: AiProvider) -> str:
     return p.base_url.rstrip("/") + "/chat/completions"
 
 
-def _headers(api_key: str) -> dict[str, str]:
-    headers = {"Content-Type": "application/json"}
+USER_AGENT = "OpsDock/0.5.3"
+
+
+def _is_opencode_provider(provider: AiProvider) -> bool:
+    try:
+        host = (httpx.URL(provider.base_url).host or "").lower()
+    except Exception:  # noqa: BLE001
+        host = (provider.base_url or "").lower()
+    return "opencode.ai" in host
+
+
+def _headers(api_key: str, session_id: str | None = None, opencode: bool = False) -> dict[str, str]:
+    """构造请求头：自带 User-Agent；OpenCode Go 网关额外要求 x-opencode-session（每个会话一个稳定 ID）。"""
+    headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
+    if opencode and session_id:
+        headers["x-opencode-session"] = session_id
     return headers
 
 
 def test_provider_connection(base_url: str, api_key: str, timeout: float = 12.0) -> tuple[bool, str, list[str]]:
     url = base_url.rstrip("/") + "/models"
     try:
+        opencode = "opencode.ai" in (httpx.URL(base_url).host or "").lower()
+        headers = _headers(api_key, session_id=f"opsdock-test-{uuid4().hex[:12]}", opencode=opencode)
         with httpx.Client(timeout=timeout) as client:
-            resp = client.get(url, headers=_headers(api_key))
+            resp = client.get(url, headers=headers)
         if resp.status_code >= 400:
             return False, f"HTTP {resp.status_code}：{resp.text[:200]}", []
         data = resp.json()
@@ -149,10 +165,13 @@ def _finalize_tool_calls(tc_acc: dict[int, dict[str, str]]) -> list[dict[str, st
 
 
 def run_model_stream(
-    provider: AiProvider, messages: list[dict[str, Any]], tool_schemas: list[dict[str, Any]] | None, timeout: float | None = None
+    provider: AiProvider, messages: list[dict[str, Any]], tool_schemas: list[dict[str, Any]] | None,
+    timeout: float | None = None, session_id: str | None = None,
 ) -> Iterator[tuple[str, Any]]:
     """调用 OpenAI 兼容的 chat/completions（stream=true），产出 ("delta", text) 与最后的 ("final", {...})。"""
     api_key = provider_api_key(provider)
+    session_id = session_id or f"opsdock-{uuid4().hex[:16]}"
+    opencode = _is_opencode_provider(provider)
     payload: dict[str, Any] = {"model": provider.model, "messages": messages, "stream": True}
     if tool_schemas:
         payload["tools"] = tool_schemas
@@ -162,7 +181,8 @@ def run_model_stream(
     tc_acc: dict[int, dict[str, str]] = {}
     try:
         with httpx.Client(timeout=httpx.Timeout(tmo, connect=15)) as client:
-            with client.stream("POST", _chat_url(provider), json=payload, headers=_headers(api_key)) as resp:
+            headers = _headers(api_key, session_id=session_id, opencode=opencode)
+            with client.stream("POST", _chat_url(provider), json=payload, headers=headers) as resp:
                 if resp.status_code >= 400:
                     body = resp.read().decode("utf-8", "ignore")[:500]
                     raise AiError(f"模型服务返回 HTTP {resp.status_code}：{body}")
@@ -206,13 +226,16 @@ def run_model_stream(
     })
 
 
-def call_model_once(provider: AiProvider, messages: list[dict[str, Any]], timeout: float | None = None) -> str:
+def call_model_once(
+    provider: AiProvider, messages: list[dict[str, Any]], timeout: float | None = None, session_id: str | None = None
+) -> str:
     api_key = provider_api_key(provider)
     payload = {"model": provider.model, "messages": messages, "stream": False}
     tmo = float(timeout or provider.timeout or 60)
+    headers = _headers(api_key, session_id=session_id or f"opsdock-{uuid4().hex[:16]}", opencode=_is_opencode_provider(provider))
     try:
         with httpx.Client(timeout=httpx.Timeout(tmo, connect=15)) as client:
-            resp = client.post(_chat_url(provider), json=payload, headers=_headers(api_key))
+            resp = client.post(_chat_url(provider), json=payload, headers=headers)
     except httpx.TimeoutException as exc:
         raise AiError("请求模型服务超时，请检查网络或调大超时时间") from exc
     except httpx.HTTPError as exc:
@@ -297,7 +320,9 @@ def stream_agent(db: Session, conv: AiConversation, ctx: dict[str, Any]) -> Iter
         messages = build_model_messages(db, conv)
         final: dict[str, Any] | None = None
         try:
-            for kind, payload in run_model_stream(provider, messages, ai_tools.openai_tools()):
+            for kind, payload in run_model_stream(
+                provider, messages, ai_tools.openai_tools(), session_id=f"opsdock-conversation-{conv.id}"
+            ):
                 if kind == "delta":
                     yield sse("delta", {"text": payload})
                 else:
@@ -528,6 +553,7 @@ def generate_command(provider: AiProvider, vendor: str, platform: str, category:
         f"厂商：{vendor}\n平台/型号：{platform or '通用'}\n分类：{category or 'other'}\n需求：{description}\n补充要求：{extra or '无'}"
     )
     content = call_model_once(
-        provider, [{"role": "system", "content": CMD_SYSTEM_PROMPT}, {"role": "user", "content": user_content}]
+        provider, [{"role": "system", "content": CMD_SYSTEM_PROMPT}, {"role": "user", "content": user_content}],
+        session_id="opsdock-command-generate",
     )
     return content.strip()

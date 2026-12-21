@@ -300,3 +300,19 @@ def test_command_generate_endpoint(fake):
         assert data["provider_name"] == "Fake OpenAI" and "vlan 10" in data["content"] and data["history_id"] > 0
         hist = c.get("/api/v1/command-history", params={"limit": 5}).json()
         assert any(h["id"] == data["history_id"] and h["source"] == "ai" and "vlan 10" in h["output"] for h in hist)
+
+
+def test_opencode_session_and_user_agent_headers():
+    from app.models import AiProvider
+    from app.services import ai_engine
+
+    p = AiProvider(name="oc", base_url="https://opencode.ai/inference/go/openai/v1", model="m", api_key_enc="")
+    h = ai_engine._headers("k", session_id="opsdock-conversation-3", opencode=ai_engine._is_opencode_provider(p))
+    assert h["x-opencode-session"] == "opsdock-conversation-3"
+    assert h["User-Agent"].startswith("OpsDock/")
+    assert h["Authorization"] == "Bearer k"
+
+    p2 = AiProvider(name="ds", base_url="https://api.deepseek.com/v1", model="m", api_key_enc="")
+    h2 = ai_engine._headers("k", session_id="s", opencode=ai_engine._is_opencode_provider(p2))
+    assert "x-opencode-session" not in h2
+    assert h2["User-Agent"].startswith("OpsDock/")
