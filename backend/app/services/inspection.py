@@ -1079,7 +1079,22 @@ def validate_scope(scope: Any) -> dict[str, Any]:
         except (TypeError, ValueError):
             raise ValueError("目标 id 列表格式不正确")
         return {"type": "targets", "ids": clean}
-    raise ValueError("不支持的巡检范围类型（可选：all / tag / targets）")
+    if stype == "links":
+        return {"type": "links"}
+    raise ValueError("不支持的巡检范围类型（可选：all / tag / targets / links）")
+
+
+def select_portal_links(db: Session) -> list[Any]:
+    """导航台里所有可访问的平台链接（优先用内网地址）。"""
+    links = db.scalars(select(Link).where(Link.kind == "portal").order_by(Link.sort_order, Link.id)).all()
+    return [l for l in links if (l.url_internal or l.url)]
+
+
+def count_scope(db: Session, scope: dict[str, Any]) -> int:
+    clean = validate_scope(scope)
+    if clean["type"] == "links":
+        return len(select_portal_links(db))
+    return len(resolve_targets(db, clean))
 
 
 def resolve_targets(db: Session, scope: dict[str, Any]) -> list[Any]:
@@ -1114,14 +1129,16 @@ def start_run(
     operator_name: str = "", trigger_ref: str = "",
 ) -> Any:
     clean_scope = validate_scope(scope)
-    targets = resolve_targets(db, clean_scope)
-    if not targets:
+    total = count_scope(db, clean_scope)
+    if total == 0:
+        if clean_scope["type"] == "links":
+            raise ValueError("导航台里还没有可巡检的平台链接（请先在首页添加链接）")
         raise ValueError("没有可巡检的目标（请检查目标是否启用，或范围筛选是否正确）")
     run = InspectionRun(
         trigger_type=trigger_type, trigger_ref=trigger_ref or "", scope=clean_scope, status="running",
         started_at=utcnow(),
         summary={
-            "total_targets": len(targets), "completed_targets": 0,
+            "total_targets": total, "completed_targets": 0,
             "targets": {"ok": 0, "warn": 0, "fail": 0, "error": 0},
             "checks": {"ok": 0, "warn": 0, "fail": 0, "error": 0},
         },
@@ -1143,11 +1160,17 @@ def execute_run(run_id: int) -> None:
         if run is None or run.status != "running":
             return
         scope = run.scope or {"type": "all"}
-        targets = resolve_targets(db, scope)
         payloads: list[dict[str, Any]] = []
-        for t in targets:
-            cred = db.get(Credential, t.credential_id) if t.credential_id else None
-            payloads.append(target_payload(t, cred))
+        if scope.get("type") == "links":
+            for l in select_portal_links(db):
+                payloads.append({
+                    "id": l.id, "name": l.name, "type": "url", "host": (l.url_internal or l.url),
+                    "port": None, "link_id": l.id, "tags": l.tags or [], "config": {}, "credential": None,
+                })
+        else:
+            for t in resolve_targets(db, scope):
+                cred = db.get(Credential, t.credential_id) if t.credential_id else None
+                payloads.append(target_payload(t, cred))
         db.close()
         db = None
 

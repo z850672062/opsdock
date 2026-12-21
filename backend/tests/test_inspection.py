@@ -385,3 +385,38 @@ def test_schedules_crud():
 
         assert c.delete(f"/api/v1/inspection/schedules/{sid}").status_code == 200
         assert all(x["id"] != sid for x in c.get("/api/v1/inspection/schedules").json())
+
+
+def test_run_scope_links_inspects_nav_links():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with _client() as c:
+            # isolate: remove existing portal links so "links" scope is deterministic
+            for l in c.get("/api/v1/links", params={"kind": "portal"}).json():
+                c.delete(f"/api/v1/links/{l['id']}")
+            ok_link = c.post("/api/v1/links", json={"name": "首页平台", "url": f"http://127.0.0.1:{port}/"}).json()
+            bad_link = c.post("/api/v1/links", json={"name": "404 平台", "url": f"http://127.0.0.1:{port}/404"}).json()
+            assert ok_link["status"] == "unknown"
+
+            r = c.post("/api/v1/inspection/runs", json={"scope": {"type": "links"}})
+            assert r.status_code == 201, r.text
+            detail = _wait_run(c, r.json()["id"])
+            assert detail["status"] == "completed"
+            s = detail["summary"]
+            assert s["total_targets"] == 2 and s["completed_targets"] == 2
+            assert s["targets"] == {"ok": 1, "warn": 1, "fail": 0, "error": 0}, s
+            names = {x["target_name"] for x in detail["results"]}
+            assert names == {"首页平台", "404 平台"}
+            # link status write-back
+            links = {l["name"]: l for l in c.get("/api/v1/links", params={"kind": "portal"}).json()}
+            assert links["首页平台"]["status"] == "ok" and links["首页平台"]["status_checked_at"] is not None
+            assert links["404 平台"]["status"] == "warn"
+            # cleanup
+            for l in c.get("/api/v1/links", params={"kind": "portal"}).json():
+                c.delete(f"/api/v1/links/{l['id']}")
+            # no links -> 400
+            assert c.post("/api/v1/inspection/runs", json={"scope": {"type": "links"}}).status_code == 400
+    finally:
+        server.shutdown()

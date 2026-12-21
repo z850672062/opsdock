@@ -89,10 +89,14 @@
     <n-modal v-model:show="showRunModal" preset="card" title="一键巡检" :style="{ width: '620px', maxWidth: '95vw' }">
       <div class="tool-form">
         <n-radio-group v-model:value="scopeType">
+          <n-radio-button value="links">导航台全部链接</n-radio-button>
           <n-radio-button value="all">全部启用目标</n-radio-button>
           <n-radio-button value="tag">按标签</n-radio-button>
           <n-radio-button value="targets">选择目标</n-radio-button>
         </n-radio-group>
+        <n-alert v-if="scopeType === 'links'" type="info" :bordered="false">
+          巡检导航台里所有平台链接的可用性（状态码 / 响应耗时 / 证书 / 关键词），结果会回写首页的状态灯。
+        </n-alert>
         <template v-if="scopeType === 'tag'">
           <n-select v-model:value="tagValue" :options="tagOptions" filterable tag placeholder="选择或输入标签" />
         </template>
@@ -141,7 +145,7 @@ const runs = ref<RunItem[]>([]);
 const loading = ref(true);
 const showRunModal = ref(false);
 const targets = ref<TargetItem[]>([]);
-const scopeType = ref<'all' | 'tag' | 'targets'>('all');
+const scopeType = ref<'links' | 'all' | 'tag' | 'targets'>('links');
 const tagValue = ref<string | null>(null);
 const pickedIds = ref<number[]>([]);
 const starting = ref(false);
@@ -156,6 +160,7 @@ const tagOptions = computed(() => {
   return [...set].map((t) => ({ label: t, value: t }));
 });
 const canStart = computed(() => {
+  if (scopeType.value === 'links') return true;
   if (scopeType.value === 'all') return enabledTargets.value.length > 0;
   if (scopeType.value === 'tag') return !!tagValue.value;
   return pickedIds.value.length > 0;
@@ -189,7 +194,7 @@ function schedulePoll() {
 async function openRunModal() {
   showRunModal.value = true;
   pickedIds.value = [];
-  scopeType.value = 'all';
+  scopeType.value = 'links';
   tagValue.value = null;
   try {
     targets.value = await inspectionApi.targets();
@@ -214,7 +219,8 @@ function openRun(r: RunItem) {
 
 async function startRun() {
   let scope: Record<string, unknown>;
-  if (scopeType.value === 'all') scope = { type: 'all' };
+  if (scopeType.value === 'links') scope = { type: 'links' };
+  else if (scopeType.value === 'all') scope = { type: 'all' };
   else if (scopeType.value === 'tag') scope = { type: 'tag', tag: tagValue.value };
   else scope = { type: 'targets', ids: pickedIds.value };
   starting.value = true;

@@ -52,6 +52,7 @@
 
         <n-form-item label="巡检范围">
           <n-radio-group v-model:value="form.scopeType">
+            <n-radio-button value="links">导航台全部链接</n-radio-button>
             <n-radio-button value="all">全部启用目标</n-radio-button>
             <n-radio-button value="tag">按标签</n-radio-button>
             <n-radio-button value="targets">选择目标</n-radio-button>
@@ -108,7 +109,7 @@ const form = reactive({
   name: '',
   cron: '',
   enabled: true,
-  scopeType: 'all' as 'all' | 'tag' | 'targets',
+  scopeType: 'all' as 'links' | 'all' | 'tag' | 'targets',
   tag: null as string | null,
   targetIds: [] as number[],
 });
@@ -155,7 +156,7 @@ function openEdit(s: ScheduleItem) {
   form.cron = s.cron;
   form.enabled = s.enabled;
   const sc = s.scope || {};
-  form.scopeType = sc.type === 'tag' ? 'tag' : sc.type === 'targets' ? 'targets' : 'all';
+  form.scopeType = sc.type === 'tag' ? 'tag' : sc.type === 'targets' ? 'targets' : sc.type === 'links' ? 'links' : 'all';
   form.tag = sc.tag || null;
   form.targetIds = Array.isArray(sc.ids) ? sc.ids.map(Number) : [];
   showEditor.value = true;
@@ -170,7 +171,8 @@ async function save() {
   if (!form.name.trim()) return message.warning('请填写名称');
   if (!form.cron.trim()) return message.warning('请填写 Cron 表达式');
   let scope: Record<string, unknown>;
-  if (form.scopeType === 'all') scope = { type: 'all' };
+  if (form.scopeType === 'links') scope = { type: 'links' };
+  else if (form.scopeType === 'all') scope = { type: 'all' };
   else if (form.scopeType === 'tag') {
     if (!form.tag) return message.warning('请选择或输入标签');
     scope = { type: 'tag', tag: form.tag };

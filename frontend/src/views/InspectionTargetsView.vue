@@ -80,8 +80,11 @@
           <n-form-item v-if="credTypesForTarget(form.type).length" label="凭据" required>
             <n-select v-model:value="form.credential_id" :options="credOptions" placeholder="选择凭据" />
           </n-form-item>
-          <n-form-item label="关联平台链接（可选，用于状态灯）">
-            <n-select v-model:value="form.link_id" :options="linkOptions" filterable placeholder="不关联" />
+          <n-form-item label="关联平台链接（可选）">
+            <div class="w-full">
+              <n-select :value="form.link_id" :options="linkOptions" filterable placeholder="不关联" @update:value="onLinkChange" />
+              <div class="hint muted">选择链接后自动填充名称与 URL（URL 类型优先用内网地址），巡检结果会回写该链接的状态灯。</div>
+            </div>
           </n-form-item>
         </div>
         <div class="grid2">
@@ -93,8 +96,10 @@
           </n-form-item>
         </div>
         <n-form-item label="高级配置（JSON，可留空使用默认阈值）">
-          <n-input v-model:value="form.configText" class="mono-input" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" :placeholder="TARGET_CONFIG_HINTS[form.type]" />
-          <div class="hint muted">可用字段示例：{{ TARGET_CONFIG_HINTS[form.type] }}</div>
+          <div class="w-full">
+            <n-input v-model:value="form.configText" class="mono-input" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" :placeholder="TARGET_CONFIG_HINTS[form.type]" />
+            <div class="hint muted">可用字段示例：{{ TARGET_CONFIG_HINTS[form.type] }}</div>
+          </div>
         </n-form-item>
       </n-form>
       <template #footer>
@@ -165,6 +170,31 @@ const form = reactive({
   enabled: true,
   configText: '',
 });
+
+let autoName = '';
+let autoHost = '';
+
+function applyLinkAutofill() {
+  if (!form.link_id) return;
+  const link = links.value.find((l) => l.id === form.link_id);
+  if (!link) return;
+  if (form.type === 'url') {
+    const url = link.url_internal || link.url;
+    if (!form.host.trim() || form.host === autoHost) {
+      form.host = url;
+      autoHost = url;
+    }
+  }
+  if (!form.name.trim() || form.name === autoName) {
+    form.name = link.name;
+    autoName = link.name;
+  }
+}
+
+function onLinkChange(v: number) {
+  form.link_id = v || 0;
+  applyLinkAutofill();
+}
 
 const hostPlaceholder = computed(() => {
   if (form.type === 'url') return '如 https://example.com 或 http://10.0.0.10:3000';
@@ -241,6 +271,8 @@ function resetForm() {
   form.tags = '';
   form.enabled = true;
   form.configText = '';
+  autoName = '';
+  autoHost = '';
 }
 
 function openCreate() {
@@ -260,6 +292,9 @@ function openEdit(t: TargetItem) {
   form.tags = (t.tags || []).join(', ');
   form.enabled = t.enabled;
   form.configText = t.config && Object.keys(t.config).length ? JSON.stringify(t.config, null, 2) : '';
+  const linked = links.value.find((l) => l.id === t.link_id);
+  autoName = linked?.name || '';
+  autoHost = linked ? linked.url_internal || linked.url : '';
   showEditor.value = true;
 }
 
@@ -274,6 +309,7 @@ function onTypeChange(v: string) {
   if (v === 'server_ssh' || v === 'netdev_ssh') form.port = form.port || 22;
   else if (v === 'netdev_snmp') form.port = form.port || 161;
   form.configText = '';
+  applyLinkAutofill();
 }
 
 async function save() {
@@ -385,6 +421,7 @@ function remove(t: TargetItem) {
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td-actions { display: flex; gap: 5px; flex-wrap: wrap; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.w-full { width: 100%; }
 .hint { font-size: 12px; margin-top: 4px; width: 100%; line-height: 1.5; word-break: break-all; }
 .mono-input :deep(textarea) { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
 .footer { display: flex; justify-content: flex-end; gap: 8px; }

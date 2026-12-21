@@ -50,6 +50,7 @@ export function triggerLabel(t: string): string {
 
 export function scopeText(scope: Record<string, any> | null | undefined, targetName?: (id: number) => string): string {
   const s = scope || {};
+  if (s.type === 'links') return '导航台全部平台链接';
   if (s.type === 'all') return '全部启用目标';
   if (s.type === 'tag') return `标签：${s.tag || ''}`;
   if (s.type === 'targets') {

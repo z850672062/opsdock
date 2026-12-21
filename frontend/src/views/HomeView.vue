@@ -9,6 +9,9 @@
         <n-input ref="searchInputRef" v-model:value="q" placeholder="搜索链接 / 标签 / 描述（按 / 聚焦）" clearable size="large" class="search-input">
           <template #prefix><n-icon :component="SearchOutline" /></template>
         </n-input>
+        <n-button size="large" :loading="inspecting" @click="inspectAllPlatforms">
+          <template #icon><n-icon :component="PulseOutline" /></template>巡检全部平台
+        </n-button>
         <n-button type="primary" size="large" @click="openCreate">
           <template #icon><n-icon :component="AddOutline" /></template>新增链接
         </n-button>
@@ -98,9 +101,10 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { AddOutline, EllipsisHorizontal, SearchOutline, SettingsOutline } from '@vicons/ionicons5';
+import { useRouter } from 'vue-router';
+import { AddOutline, EllipsisHorizontal, PulseOutline, SearchOutline, SettingsOutline } from '@vicons/ionicons5';
 import type { Category, LinkItem } from '../api';
-import { categoriesApi, linksApi } from '../api';
+import { categoriesApi, inspectionApi, linksApi } from '../api';
 import LinkCard from '../components/LinkCard.vue';
 import LinkFormModal from '../components/LinkFormModal.vue';
 import CategoryManagerModal from '../components/CategoryManagerModal.vue';
@@ -118,6 +122,8 @@ interface Group {
 }
 
 const app = useAppStore();
+const router = useRouter();
+const inspecting = ref(false);
 const categories = ref<Category[]>([]);
 const links = ref<LinkItem[]>([]);
 const loading = ref(true);
@@ -267,6 +273,19 @@ async function open(link: LinkItem) {
     await linksApi.click(link.id);
   } catch {
     /* ignore */
+  }
+}
+
+async function inspectAllPlatforms() {
+  inspecting.value = true;
+  try {
+    const run = await inspectionApi.createRun({ type: 'links' });
+    message.success('已开始巡检导航台全部平台');
+    router.push({ name: 'inspection-run', params: { id: run.id } });
+  } catch (err) {
+    message.error(errorMessage(err));
+  } finally {
+    inspecting.value = false;
   }
 }
 
