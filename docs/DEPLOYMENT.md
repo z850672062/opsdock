@@ -68,7 +68,46 @@ docker compose start
 
 > 注意：`secret.key` / `OPSDOCK_SECRET_KEY` 与数据库里的加密凭据、AI API Key 是配套的，丢了主密钥这些密文无法解密。升级、换机器时请把 `data/`（含 `secret.key`）或 `OPSDOCK_SECRET_KEY` 一起带走。
 
-## 5. 升级
+## 5. 使用 MySQL（可选，推荐 Docker Desktop / Windows 用户）
+
+默认使用 SQLite（零配置，Linux 下稳定）。在 **Docker Desktop（Windows）** 上，SQLite 的文件锁经过 Windows 目录 bind mount（`./data:/data`）并不可靠，异常退出后可能反复出现 `database is locked`（读正常、写 500）；把数据库换成 MySQL 可以彻底避开这个问题。
+
+1. 在 `.env` 中设置数据库密码（建议字母 / 数字 / 下划线，避免特殊字符）：
+
+   ```
+   OPSDOCK_DB_PASSWORD=OpsDock_ChangeMe_123
+   OPSDOCK_DB_ROOT_PASSWORD=OpsDock_Root_ChangeMe_123
+   ```
+
+2. 使用两份 compose 文件启动（仓库自带 `docker-compose.mysql.yml`：MySQL 8.4 + 健康检查 + 命名卷 `opsdock_mysql`，opsdock 通过 `DATABASE_URL=mysql+pymysql://...` 连接）：
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d --build
+   ```
+
+3. 从现有 SQLite 迁移数据（只做一次；原 `data/opsdock.db` 会保留作备份）：
+
+   ```bash
+   # 先停掉旧的 SQLite 版容器（如果之前建过 docker-compose.override.yml 请删掉）
+   docker compose down
+   # 只启动 mysql 并等待健康
+   docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d --wait mysql
+   # 用 opsdock 镜像跑迁移脚本（读 /data/opsdock.db → 写入 MySQL）
+   docker compose -f docker-compose.yml -f docker-compose.mysql.yml run --rm --no-deps opsdock \
+     python /app/backend/scripts/migrate_sqlite_to_mysql.py /data/opsdock.db
+   # 启动应用
+   docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
+   ```
+
+说明：
+
+- 迁移脚本会在目标库自动建表并复制全部表（用户 / 链接 / 模板 / 拓扑 / 巡检 / AI 会话 / 审计等）；目标库已有数据时默认中止，可加 `--replace` 清空后重导。
+- MySQL 数据在 Docker 命名卷 `opsdock_mysql` 中（Linux 文件系统，稳定）；`data/` 目录继续放上传图标 / 缓存 / 报告 / 备份，原 SQLite 文件可留作备份。
+- **备份**：应用内「系统设置 → 数据备份」在 MySQL 模式下会导出 `database_dump.json`（全部表 JSON）+ uploads；也可用 mysqldump：
+  `docker compose -f docker-compose.yml -f docker-compose.mysql.yml exec mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" opsdock' > backup.sql`
+- **外部 MySQL**：不启动 compose 里的 mysql，直接设置 `DATABASE_URL=mysql+pymysql://user:pass@host:3306/opsdock?charset=utf8mb4` 即可（需 MySQL 5.7+ / 8.x，库字符集 utf8mb4）。
+
+## 6. 升级
 
 ```bash
 git pull
@@ -79,7 +118,7 @@ docker compose up -d --build
 - 升级前建议先备份 `data/`（见上）。
 - 升级后浏览器 `Ctrl+F5` 强刷一次，避免旧前端资源缓存。
 
-## 6. 反向代理与 HTTPS
+## 7. 反向代理与 HTTPS
 
 OpsDock 定位内网 / 自托管工具；如需跨网访问，请放在 Nginx / Caddy 后面并启用 HTTPS。**AI 对话和巡检进度使用 SSE 流式响应，反代必须关闭缓冲。**
 
@@ -117,7 +156,7 @@ opsdock.example.com {
 }
 ```
 
-## 7. 安全建议
+## 8. 安全建议
 
 - 仅在内网使用，或通过 HTTPS 反代暴露给可信网络；不要把 8080 直接暴露到公网。
 - 设置强管理员口令；`OPSDOCK_SECRET_KEY` 用随机长字符串并单独备份。
@@ -125,7 +164,7 @@ opsdock.example.com {
 - AI 模型 API Key 加密保存、界面不回显；凭据与密钥不会进入 AI 上下文。
 - 定期备份 `data/` 目录。
 
-## 8. 常见问题（FAQ）
+## 9. 常见问题（FAQ）
 
 **拉取镜像 / 安装依赖很慢或失败（国内网络）**
 
@@ -165,7 +204,7 @@ opsdock.example.com {
 - 对话区会显示红色错误条并弹 toast；也可查看 `docker compose logs --tail=50 opsdock` 中 `AI model request failed` 日志。
 - 模型需要支持 **工具调用（Function Calling）** 才能执行系统操作；不支持时会提示。纯对话可用任意模型。
 - 使用 OpenCode Go 订阅（`https://opencode.ai/inference/go/openai/v1`）：OpsDock 已自动发送 `x-opencode-session` 与自有 User-Agent。若报地区 / 权限错误，请到 OpenCode Console → Settings › Privacy 把 Regions 设为 Global（DeepSeek V4 系列等模型），或在 Console 查看用量额度。
-- 自建反代时确认已关闭 SSE 缓冲（见第 6 节）。
+- 自建反代时确认已关闭 SSE 缓冲（见第 7 节）。
 
 **Docker Desktop（Windows）上 `database is locked` 反复出现 / 容器停止卡死**
 
@@ -199,6 +238,7 @@ opsdock.example.com {
 
 **登录或任何写操作报 500，日志是 `sqlite3.OperationalError: database is locked`**
 
+- 根治：改用 MySQL（见第 5 节「使用 MySQL」，推荐 Docker Desktop / Windows 用户）。下面是不换数据库时的临时处理。
 - 原因：SQLite 同一时间只允许一个写入者。常见于：① 之前强制 kill / 容器异常退出后，旧容器进程或 `-shm` 锁状态残留在 WSL 里；② 同时运行了多个 opsdock 容器挂载同一个 `data/`；③ Windows 上用数据库工具打开了 `data/opsdock.db`。
 - 处理（数据安全，先备份）：
   ```powershell
@@ -214,12 +254,12 @@ opsdock.example.com {
 
 - 停止容器后，用 SQLite 工具把 `data/opsdock.db` 里 `users` 表的 `password_hash` 置空：`UPDATE users SET password_hash='';`，重启后打开页面会重新进入“初始化管理员口令”。（该操作不影响其他数据。）
 
-## 9. 单实例与数据规模说明
+## 10. 单实例与数据规模说明
 
 - 后端使用 SQLite（WAL 模式）+ 进程内 APScheduler，按单实例设计；支持 500+ 链接、200+ 命令模板、100+ 巡检目标。
 - 需要多实例 / 更大并发时，可设置 `DATABASE_URL` 使用 PostgreSQL，并自行把调度器拆到单实例运行。
 
-## 10. 相关文档
+## 11. 相关文档
 
 - [README](../README.md) · [English README](../README.en.md)
 - [产品需求文档 PRD](PRD.md)

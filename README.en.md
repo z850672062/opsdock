@@ -5,7 +5,7 @@
 > Dock all your scattered ops platforms, tools and devices into one workbench.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/v1.0.1-brightgreen)
+![Status](https://img.shields.io/badge/v1.1.0-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 
@@ -167,7 +167,7 @@ npm run dev        # http://localhost:5173 , /api proxied to :8080
 ## Tech Stack
 
 - Frontend: Vue 3 + TypeScript + Vite + Pinia + Vue Router + Naive UI
-- Backend: Python 3.12 + FastAPI + SQLAlchemy 2 + Pydantic v2 + SQLite (WAL; `DATABASE_URL` switches to PostgreSQL)
+- Backend: Python 3.12 + FastAPI + SQLAlchemy 2 + Pydantic v2 + SQLite (WAL, default); `DATABASE_URL` switches to MySQL / PostgreSQL (MySQL recommended on Docker Desktop / Windows — see deployment docs)
 - Deployment: Docker multi-stage build, a single container serves the SPA and `/api`
 
 ## Project Structure
@@ -193,7 +193,7 @@ opsdock/
 
 ## Documentation
 
-- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): deployment, environment variables, backup & restore, upgrades, Nginx / Caddy reverse proxy (SSE-ready), FAQ (Chinese)
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): deployment, environment variables, backup & restore, MySQL usage, upgrades, Nginx / Caddy reverse proxy (SSE-ready), FAQ (Chinese)
 - [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md): V1.0 acceptance checklist and known limitations (Chinese)
 - [`docs/PRD.md`](docs/PRD.md): product requirements document (Chinese)
 - [`templates/commands/README.md`](templates/commands/README.md): command template schema and contribution guide (Chinese)

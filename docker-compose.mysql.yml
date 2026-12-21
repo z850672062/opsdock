@@ -1,0 +1,38 @@
+# 可选：使用 MySQL 作为 OpsDock 数据库（推荐 Docker Desktop / Windows 用户，避开 Windows 挂载目录上 SQLite 文件锁问题）
+# 用法：docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d --build
+# 首次从 SQLite 迁移数据：见 docs/DEPLOYMENT.md「使用 MySQL」一节
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: opsdock-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: opsdock
+      MYSQL_USER: opsdock
+      MYSQL_PASSWORD: ${OPSDOCK_DB_PASSWORD:-opsdock-change-me}
+      MYSQL_ROOT_PASSWORD: ${OPSDOCK_DB_ROOT_PASSWORD:-opsdock-root-change-me}
+      TZ: ${OPSDOCK_TZ:-Asia/Shanghai}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - opsdock_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    # 如需从宿主机工具连接 MySQL，可取消注释（默认不暴露端口）
+    # ports:
+    #   - "3306:3306"
+
+  opsdock:
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=mysql+pymysql://opsdock:${OPSDOCK_DB_PASSWORD:-opsdock-change-me}@mysql:3306/opsdock?charset=utf8mb4
+
+volumes:
+  opsdock_mysql:

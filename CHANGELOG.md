@@ -2,6 +2,22 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.1.0] - 2026-12-21
+
+### 新增
+
+- **MySQL 数据库支持**：新增 `PyMySQL` 驱动与引擎连接池参数（`pool_pre_ping` / `pool_recycle`）；`DATABASE_URL=mysql+pymysql://...` 即可切换（同时兼容 PostgreSQL）
+- `docker-compose.mysql.yml`：可选的 MySQL 8.4 服务（utf8mb4、健康检查、命名卷 `opsdock_mysql`），与主 compose 叠加使用：`docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d --build`
+- 数据迁移脚本 `backend/scripts/migrate_sqlite_to_mysql.py`（+ 服务 `app/services/db_migrate.py`）：把现有 SQLite 数据（全部表）迁移到 MySQL / PostgreSQL，带目标非空保护与 `--replace`
+- 非 SQLite 模式下的数据备份：`系统设置 → 数据备份` 导出 `database_dump.json`（全部表 JSON）+ uploads
+- 文档：`docs/DEPLOYMENT.md` 新增「使用 MySQL」章节与 FAQ 说明；`.env.example` 增加 MySQL 配置示例；README 中英文更新
+- THIRD_PARTY_NOTICES 补齐后端依赖（paramiko / pysnmp / APScheduler / openpyxl / PyMySQL）
+
+### 说明
+
+- 解决 Docker Desktop（Windows）上 SQLite 文件锁在 Windows 目录挂载上不可靠、反复 `database is locked` 的问题（默认仍为 SQLite，Linux 下不受影响）
+- 测试：新增 MySQL 方言 DDL/查询编译测试与 SQLite 数据迁移测试，共 36 项通过
+
 ## [1.0.1] - 2026-12-21
 
 ### 修复

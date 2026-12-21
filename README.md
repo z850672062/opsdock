@@ -5,7 +5,7 @@
 > 把散落的运维平台、工具和设备，停靠到一个工作台。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/v1.0.1-brightgreen)
+![Status](https://img.shields.io/badge/v1.1.0-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 
@@ -167,7 +167,7 @@ npm run dev        # http://localhost:5173 ，/api 代理到 8080
 ## 技术栈
 
 - 前端：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Naive UI
-- 后端：Python 3.12 + FastAPI + SQLAlchemy 2 + Pydantic v2 + SQLite（WAL，`DATABASE_URL` 可切 PostgreSQL）
+- 后端：Python 3.12 + FastAPI + SQLAlchemy 2 + Pydantic v2 + SQLite（WAL，默认）；`DATABASE_URL` 可切 MySQL / PostgreSQL（Docker Desktop / Windows 推荐 MySQL，见部署文档）
 - 部署：Docker 多阶段构建，单容器同时提供前端静态页面与 `/api`
 
 ## 目录结构
@@ -193,7 +193,7 @@ opsdock/
 
 ## 文档
 
-- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)：部署、环境变量、备份与恢复、升级、Nginx / Caddy 反代（含 SSE 配置）、常见问题
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)：部署、环境变量、备份与恢复、使用 MySQL、升级、Nginx / Caddy 反代（含 SSE 配置）、常见问题
 - [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)：V1.0 验收对照表与已知限制
 - [`docs/PRD.md`](docs/PRD.md)：产品需求文档
 - [`templates/commands/README.md`](templates/commands/README.md)：命令模板结构、过滤器与贡献方式

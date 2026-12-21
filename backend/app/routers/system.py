@@ -54,10 +54,24 @@ def system_backup(db: Session = Depends(get_db), user: User = Depends(get_curren
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     zip_path = data_path / "backups" / f"opsdock-backup-{ts}.zip"
     zip_path.parent.mkdir(parents=True, exist_ok=True)
+    is_sqlite = resolved_database_url(settings).startswith("sqlite")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        db_file = data_path / "opsdock.db"
-        if db_file.exists():
-            zf.write(db_file, "opsdock.db")
+        if is_sqlite:
+            db_file = data_path / "opsdock.db"
+            if db_file.exists():
+                zf.write(db_file, "opsdock.db")
+        else:
+            # MySQL / PostgreSQL：把全部表导出为 JSON 放进备份包
+            import json
+
+            from .. import models as _models  # noqa: F401
+            from ..database import Base
+
+            dump: dict[str, list[dict]] = {}
+            for table in Base.metadata.sorted_tables:
+                rows = db.execute(select(table)).mappings().all()
+                dump[table.name] = [dict(r) for r in rows]
+            zf.writestr("database_dump.json", json.dumps(dump, ensure_ascii=False, default=str))
         uploads = data_path / "uploads"
         if uploads.exists():
             for path in uploads.rglob("*"):

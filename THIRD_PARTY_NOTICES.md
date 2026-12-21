@@ -21,6 +21,11 @@ the generated SBOM for each release.
 | httpx | BSD-3-Clause | HTTP 客户端（网络工具探测、后续 AI 调用） |
 | dnspython | ISC | DNS 查询 |
 | pytest（开发依赖） | MIT | 测试框架 |
+| paramiko | LGPL-2.1 | SSH 客户端（作为未修改的依赖库使用） |
+| pysnmp | BSD-2-Clause | SNMP v1 / v2c / v3 客户端 |
+| APScheduler | MIT | 定时巡检调度 |
+| openpyxl | MIT | Excel 巡检报告导出 |
+| PyMySQL | MIT | MySQL 数据库驱动 |
 
 ## 前端（JavaScript / TypeScript）
 
@@ -39,5 +44,5 @@ the generated SBOM for each release.
 ## 说明
 
 - 运行时依赖只使用宽松许可（MIT / BSD / Apache-2.0 / ISC）。
-- 后续里程碑计划引入的依赖（如 paramiko[LGPL-2.1]、netmiko[MIT]、pysnmp[BSD-2-Clause]、openpyxl[MIT]、APScheduler[MIT]、Jinja2[BSD-3-Clause]）将仅作为未修改的依赖库使用，并在此处登记。
+- 后续里程碑计划引入的依赖（如 netmiko[MIT]、Jinja2[BSD-3-Clause]）将仅作为未修改的依赖库使用，并在此处登记。
 - 不复制任何 GPL / AGPL 项目代码；如参考开源项目思路（如 `net-topo-cmd-generator-web`，仓库无 LICENSE 文件），仅借鉴产品形态并自行实现。

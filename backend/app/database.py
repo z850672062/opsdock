@@ -23,8 +23,11 @@ def get_engine() -> Engine:
         s = get_settings()
         ensure_dirs(s)
         url = resolved_database_url(s)
-        connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-        _engine = create_engine(url, connect_args=connect_args, future=True)
+        if url.startswith("sqlite"):
+            _engine = create_engine(url, connect_args={"check_same_thread": False}, future=True)
+        else:
+            # MySQL / PostgreSQL：连接池自动检测断线 & 定期回收
+            _engine = create_engine(url, pool_pre_ping=True, pool_recycle=1800, future=True)
         if url.startswith("sqlite"):
 
             @event.listens_for(_engine, "connect")
