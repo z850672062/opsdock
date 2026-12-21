@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from typing import Any, Iterator
 from uuid import uuid4
@@ -14,6 +15,8 @@ from ..database import get_session_factory
 from ..models import AiConversation, AiMessage, AiPendingAction, AiProvider, utcnow
 from . import ai_tools
 from .crypto import decrypt_text
+
+log = logging.getLogger("opsdock.ai")
 
 MAX_TOOL_ROUNDS = 8
 MAX_TOOL_RESULT_CHARS = 8000
@@ -97,7 +100,10 @@ def test_provider_connection(base_url: str, api_key: str, timeout: float = 12.0)
         return False, f"连接失败：{exc}", []
 
 
-def _collect_chunk(obj: dict[str, Any], content_parts: list[str], tc_acc: dict[int, dict[str, str]]) -> str | None:
+def _collect_chunk(
+    obj: dict[str, Any], content_parts: list[str], tc_acc: dict[int, dict[str, str]],
+    reasoning_parts: list[str] | None = None,
+) -> str | None:
     choices = obj.get("choices") or []
     if not choices:
         return None
@@ -105,6 +111,9 @@ def _collect_chunk(obj: dict[str, Any], content_parts: list[str], tc_acc: dict[i
     delta = choice.get("delta")
     if delta is None:
         delta = choice.get("message") or {}
+    reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+    if reasoning and reasoning_parts is not None:
+        reasoning_parts.append(str(reasoning))
     for tcs in delta.get("tool_calls") or []:
         idx = tcs.get("index")
         if idx is None:
@@ -147,9 +156,9 @@ def run_model_stream(
     payload: dict[str, Any] = {"model": provider.model, "messages": messages, "stream": True}
     if tool_schemas:
         payload["tools"] = tool_schemas
-        payload["tool_choice"] = "auto"
     tmo = float(timeout or provider.timeout or 60)
     content_parts: list[str] = []
+    reasoning_parts: list[str] = []
     tc_acc: dict[int, dict[str, str]] = {}
     try:
         with httpx.Client(timeout=httpx.Timeout(tmo, connect=15)) as client:
@@ -172,7 +181,7 @@ def run_model_stream(
                             continue
                         if obj.get("error"):
                             raise AiError(f"模型服务返回错误：{obj['error']}")
-                        text = _collect_chunk(obj, content_parts, tc_acc)
+                        text = _collect_chunk(obj, content_parts, tc_acc, reasoning_parts)
                         if text:
                             yield ("delta", text)
                 else:
@@ -183,14 +192,18 @@ def run_model_stream(
                         raise AiError("模型服务返回了无法解析的响应") from exc
                     if obj.get("error"):
                         raise AiError(f"模型服务返回错误：{obj['error']}")
-                    text = _collect_chunk(obj, content_parts, tc_acc)
+                    text = _collect_chunk(obj, content_parts, tc_acc, reasoning_parts)
                     if text:
                         yield ("delta", text)
     except httpx.TimeoutException as exc:
         raise AiError("请求模型服务超时，请检查网络或调大超时时间") from exc
     except httpx.HTTPError as exc:
         raise AiError(f"无法连接模型服务：{exc}") from exc
-    yield ("final", {"content": "".join(content_parts), "tool_calls": _finalize_tool_calls(tc_acc)})
+    yield ("final", {
+        "content": "".join(content_parts),
+        "tool_calls": _finalize_tool_calls(tc_acc),
+        "reasoning": "".join(reasoning_parts),
+    })
 
 
 def call_model_once(provider: AiProvider, messages: list[dict[str, Any]], timeout: float | None = None) -> str:
@@ -294,6 +307,7 @@ def stream_agent(db: Session, conv: AiConversation, ctx: dict[str, Any]) -> Iter
             low = msg.lower()
             if "tool" in low or "function" in low or "tools" in low:
                 msg += "（如果该模型不支持工具调用（Function Calling），请更换支持工具调用的模型）"
+            log.warning("AI model request failed (conversation=%s): %s", conv.id, msg)
             yield sse("error", {"message": msg})
             return
         if final is None:
@@ -301,6 +315,14 @@ def stream_agent(db: Session, conv: AiConversation, ctx: dict[str, Any]) -> Iter
             return
         content = final["content"]
         tool_calls = final["tool_calls"]
+        if not (content or "").strip() and not tool_calls:
+            reasoning = (final.get("reasoning") or "").strip()
+            if reasoning:
+                content = reasoning
+            else:
+                log.warning("AI model returned empty content (conversation=%s)", conv.id)
+                yield sse("error", {"message": "模型返回了空内容（可能是该模型不支持当前请求格式 / 工具调用，或订阅额度不足），请更换模型或查看服务商返回信息后重试"})
+                return
         asst = AiMessage(conversation_id=conv.id, role="assistant", content=content, tool_calls=tool_calls or None)
         db.add(asst)
         conv.updated_at = utcnow()
@@ -394,6 +416,7 @@ def chat_stream(conversation_id: int, content: str, ctx: dict[str, Any]) -> Iter
         })
         yield from stream_agent(db, conv, ctx)
     except Exception as exc:  # noqa: BLE001
+        log.exception("AI chat stream failed (conversation=%s)", conversation_id)
         yield sse("error", {"message": f"服务异常：{exc}"})
     finally:
         db.close()
@@ -492,6 +515,7 @@ def decide_action_stream(action_id: int, approve: bool, ctx: dict[str, Any]) -> 
             return
         yield from stream_agent(db, conv, ctx)
     except Exception as exc:  # noqa: BLE001
+        log.exception("AI action stream failed (action=%s)", action_id)
         yield sse("error", {"message": f"服务异常：{exc}"})
     finally:
         db.close()

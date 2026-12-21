@@ -161,6 +161,10 @@
             <div v-if="waitingConfirm && !detailPending.length" class="muted wait-hint">等待你确认写操作…</div>
           </div>
 
+          <div v-if="chatError" class="chat-error">
+            <n-alert type="error" :bordered="false" closable @close="chatError = ''">{{ chatError }}</n-alert>
+          </div>
+
           <div class="composer">
             <n-input
               v-model:value="input"
@@ -295,6 +299,7 @@ const busy = ref(false);
 const streaming = ref(false);
 const streamingText = ref('');
 const waitingConfirm = ref(false);
+const chatError = ref('');
 const live = ref<any[]>([]);
 const actingId = ref<number | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
@@ -400,6 +405,7 @@ async function selectConversation(id: number) {
   activeId.value = id;
   live.value = [];
   streamingText.value = '';
+  chatError.value = '';
   titleEditing.value = false;
   await reloadDetail();
   scrollToBottom();
@@ -412,6 +418,7 @@ async function newConversation() {
     await loadConversations();
     activeId.value = c.id;
     live.value = [];
+    chatError.value = '';
     await reloadDetail();
   } catch (err) {
     message.error(errorMessage(err));
@@ -516,7 +523,10 @@ function handleEvent(ev: string, data: any) {
   } else if (ev === 'done') {
     waitingConfirm.value = false;
   } else if (ev === 'error') {
-    live.value.push({ key: 'err' + Date.now(), kind: 'error', text: data.message || '未知错误' });
+    const msg = data.message || '未知错误';
+    chatError.value = msg;
+    message.error(msg);
+    live.value.push({ key: 'err' + Date.now(), kind: 'error', text: msg });
   }
 }
 
@@ -527,6 +537,7 @@ async function sendText(text?: string) {
     message.warning('请先在“模型设置”中配置模型服务');
     return;
   }
+  chatError.value = '';
   input.value = '';
   busy.value = true;
   streaming.value = false;
@@ -541,8 +552,9 @@ async function sendText(text?: string) {
     if (err?.name === 'AbortError') {
       message.info('已停止生成');
     } else {
-      message.error(errorMessage(err));
-      live.value.push({ key: 'err' + Date.now(), kind: 'error', text: errorMessage(err) });
+      chatError.value = errorMessage(err);
+      message.error(chatError.value);
+      live.value.push({ key: 'err' + Date.now(), kind: 'error', text: chatError.value });
     }
   } finally {
     busy.value = false;
@@ -571,7 +583,10 @@ async function actOnAction(action: AiActionItem, approve: boolean) {
     await streamSse(path, {}, handleEvent, abortCtrl.signal);
   } catch (err: any) {
     if (err?.name === 'AbortError') message.info('已停止');
-    else message.error(errorMessage(err));
+    else {
+      chatError.value = errorMessage(err);
+      message.error(chatError.value);
+    }
   } finally {
     busy.value = false;
     actingId.value = null;
@@ -819,6 +834,7 @@ onUnmounted(() => {
 .result-line { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding-left: 40px; }
 .error-line { padding-left: 40px; }
 .wait-hint { font-size: 12.5px; padding-left: 40px; }
+.chat-error { padding: 8px 16px 0; }
 .composer { display: flex; gap: 10px; align-items: flex-end; padding: 12px 16px 14px; border-top: 1px solid var(--od-border); }
 .composer :deep(.n-input) { flex: 1; }
 .composer-btns { flex-shrink: 0; }
