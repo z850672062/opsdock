@@ -5,7 +5,7 @@
 > Dock all your scattered ops platforms, tools and devices into one workbench.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/status-M4%20done%20(v0.4.4)-brightgreen)
+![Status](https://img.shields.io/badge/status-M5%20done%20(v0.5.0)-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 
@@ -24,7 +24,7 @@ OpsDock ("运维码头") is an **open-source, self-hosted, all-in-one operations
 | M2 Command Generator | Template library, parameter forms, commented configs, AI fallback | ✅ Done (v0.2.0; AI fallback arrives with M5) |
 | M3 Network Topology | Drag-and-drop canvas, inspection status overlay, topology → config generation | ✅ Done (v0.3.0) |
 | M4 One-click Inspection | URL / port / SSH / SNMP inspection, scheduled tasks, HTML & Excel reports | ✅ Done (v0.4.0; Webhook notifications and other P1 items later) |
-| M5 AI Assistant | OpenAI-compatible models, tool calling, write-operation confirmation + audit | Planned |
+| M5 AI Assistant | OpenAI-compatible models, tool calling, write-operation confirmation + audit | ✅ Done (v0.5.0; MCP, AI inspection summary and other P1 items later) |
 | M6 Release Polish | Backup restore, acceptance, docs, v1.0.0 | Planned |
 
 ## Quick Start (Docker)
@@ -99,7 +99,7 @@ npm run dev        # http://localhost:5173 , /api proxied to :8080
 - Audit log: logins, link / category writes, imports, settings changes, backups; filterable and paginated
 - Health endpoint: `GET /api/v1/health`
 
-> The AI assistant page `/ai` is a placeholder planned for M5; link navigation, toolbox, command generator, topology and inspection are all available.
+> All six core modules (link navigation, toolbox, command generator, network topology, inspection, AI assistant) are available; MCP Server, Webhook notifications, AI inspection summaries and other P1 items will follow.
 
 ## M2 — Command Generator (`/commands`)
 
@@ -150,6 +150,19 @@ npm run dev        # http://localhost:5173 , /api proxied to :8080
 - Status write-back: linked targets update the link status dot (OK / WARN / FAIL) and checked time, reflected on the home page and topology status overlay
 
 > Known limitations: Webhook notifications, trend charts, optical power / asset serials, config-baseline diff and AI inspection summaries are planned (P1+ in the PRD). SSH / SNMP parsing targets common vendor outputs and has not been verified on real hardware yet — feedback welcome.
+
+## M5 — AI Assistant (`/ai`)
+
+- Model services (OpenAI-compatible): add multiple services (base_url / API key / model / timeout / default), with an "OpenCode subscription" preset entry; API keys are stored encrypted and only shown as "set"; "Test connection" calls `/models` and lists available models; model can be switched per conversation
+- Chat UI: multiple conversations (new / rename / delete), streaming output, Markdown with code blocks (one-click copy), stop generation, local persistence
+- Tool calling (18 tools: 10 read-only + 8 write operations):
+  - Read-only (executed directly): search / get links, external tool links, search command templates and render a template, list topologies and nodes, list inspection targets / runs / abnormal results
+  - Write operations (always confirmed): create / update / delete links, create / rename / delete categories, trigger inspection, save command template
+- Write confirmation: the AI proposes an action → confirmation card (tool name, arguments, backend-generated summary, risk level) → user clicks Confirm / Cancel → executes and continues the conversation; cancelling returns "cancelled_by_user" to the model; pending confirmations expire after 10 minutes; an action cannot be executed twice; multiple write calls in one reply are confirmed one by one
+- Audit: every confirm / cancel is written to the audit log (`ai.tool_call`: tool, arguments, confirmer, time, result)
+- Safety: credentials and API keys never enter the model context; tool results are truncated to 8 KB and treated as data, not instructions (prompt-injection mitigation); the system prompt requires tool-backed facts, confirmation for writes, and never claims commands were pushed to devices
+- Command fallback generation: an "AI fallback" entry on the command generator / template page — choose a vendor and describe the requirement → annotated config with a prominent "AI generated, verify before use" notice → copy code-block commands or "Save as template" (creates a custom template editable in template management); recorded in command history (`source=ai`)
+- If a model does not support tool calling (Function Calling), a clear message is shown
 
 ## Tech Stack
 

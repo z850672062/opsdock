@@ -466,3 +466,90 @@ export const inspectionApi = {
     api<ScheduleItem>(`/inspection/schedules/${id}`, { method: 'PATCH', body: payload }),
   removeSchedule: (id: number) => api<{ ok: boolean }>(`/inspection/schedules/${id}`, { method: 'DELETE' }),
 };
+
+// ---------- AI assistant ----------
+
+export interface AiProviderItem {
+  id: number;
+  name: string;
+  base_url: string;
+  model: string;
+  timeout: number;
+  is_default: boolean;
+  api_key_set: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiProviderTest {
+  ok: boolean;
+  message: string;
+  models: string[];
+}
+
+export interface AiConversationItem {
+  id: number;
+  title: string;
+  provider_id: number | null;
+  model: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiMessageItem {
+  id: number;
+  conversation_id: number;
+  role: string;
+  content: string;
+  tool_calls: any[] | null;
+  tool_call_id: string | null;
+  created_at: string;
+}
+
+export interface AiActionItem {
+  id: number;
+  conversation_id: number;
+  message_id: number | null;
+  tool_call_id: string | null;
+  tool_name: string;
+  args: Record<string, any>;
+  summary: string;
+  risk: string;
+  status: string;
+  created_at: string;
+  decided_at?: string | null;
+  decided_by?: string | null;
+  result?: any;
+}
+
+export interface AiConversationDetail extends AiConversationItem {
+  messages: AiMessageItem[];
+  pending_actions: AiActionItem[];
+}
+
+export interface AiCommandResult {
+  content: string;
+  vendor: string;
+  provider_name: string;
+  model: string;
+  history_id: number;
+}
+
+export const aiApi = {
+  providers: () => api<AiProviderItem[]>('/ai/providers'),
+  createProvider: (payload: Record<string, unknown>) => api<AiProviderItem>('/ai/providers', { body: payload }),
+  updateProvider: (id: number, payload: Record<string, unknown>) =>
+    api<AiProviderItem>(`/ai/providers/${id}`, { method: 'PATCH', body: payload }),
+  removeProvider: (id: number) => api<{ ok: boolean }>(`/ai/providers/${id}`, { method: 'DELETE' }),
+  testProvider: (id: number) => api<AiProviderTest>(`/ai/providers/${id}/test`, { method: 'POST', body: {} }),
+  testProviderPayload: (payload: { base_url: string; api_key?: string; provider_id?: number | null }) =>
+    api<AiProviderTest>('/ai/providers/test', { body: payload }),
+  conversations: () => api<AiConversationItem[]>('/ai/conversations'),
+  createConversation: (payload: { title?: string } = {}) => api<AiConversationItem>('/ai/conversations', { body: payload }),
+  conversation: (id: number) => api<AiConversationDetail>(`/ai/conversations/${id}`),
+  updateConversation: (id: number, payload: Record<string, unknown>) =>
+    api<AiConversationItem>(`/ai/conversations/${id}`, { method: 'PATCH', body: payload }),
+  removeConversation: (id: number) => api<{ ok: boolean }>(`/ai/conversations/${id}`, { method: 'DELETE' }),
+  commandGenerate: (payload: Record<string, unknown>) =>
+    api<AiCommandResult>('/ai/command-generate', { body: payload }),
+};

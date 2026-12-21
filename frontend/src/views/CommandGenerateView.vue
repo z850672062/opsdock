@@ -95,13 +95,14 @@
 
         <div class="ai-card card-surface">
           <div>
-            <div class="ai-title"><n-icon :component="SparklesOutline" /> AI 兜底生成（M5 开放）</div>
+            <div class="ai-title"><n-icon :component="SparklesOutline" /> 没有合适的模板？用 AI 兜底生成</div>
             <div class="muted" style="font-size: 13px">
-              没有合适的模板？后续版本可描述需求由 AI 生成配置（带水印提示，人工核对后可另存为模板）。
+              描述需求，由 AI 按所选厂商生成配置（带水印提示，人工核对后可另存为模板）。
             </div>
           </div>
-          <n-button disabled>AI 生成（M5 开放）</n-button>
+          <n-button type="primary" secondary @click="showAiModal = true">AI 生成配置</n-button>
         </div>
+        <AiCommandModal v-model:show="showAiModal" :preset-vendor="tpl.vendor" :preset-category="tpl.category" />
       </template>
 
       <div v-else-if="!loading" class="card-surface pad">
@@ -119,6 +120,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { CopyOutline, SparklesOutline } from '@vicons/ionicons5';
 import type { CommandRenderResult, CommandTemplate, TemplateParamDef } from '../api';
 import { commandApi } from '../api';
+import AiCommandModal from '../components/AiCommandModal.vue';
 import { categoryLabel, riskLabel, riskTagType, vendorLabel, vendorTagType } from '../utils/commandMeta';
 import { message } from '../ui';
 import { copyText, errorMessage } from '../utils/format';
@@ -129,6 +131,7 @@ const tpl = ref<CommandTemplate | null>(null);
 const loading = ref(true);
 const rendering = ref(false);
 const result = ref<CommandRenderResult | null>(null);
+const showAiModal = ref(false);
 const view = ref<'annotated' | 'clean'>('annotated');
 const acked = ref(false);
 const form = reactive<Record<string, any>>({});

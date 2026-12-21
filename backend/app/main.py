@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .config import ensure_dirs, get_settings
 from .database import get_session_factory, init_db
 from .models import Setting, User
+from .routers import ai as ai_router
 from .routers import audit as audit_router
 from .routers import auth as auth_router
 from .routers import commands as commands_router
@@ -101,6 +102,7 @@ async def validation_exception_handler(_request: Request, exc: RequestValidation
 
 API_PREFIX = "/api/v1"
 app.include_router(auth_router.router, prefix=API_PREFIX)
+app.include_router(ai_router.router, prefix=API_PREFIX)
 app.include_router(commands_router.router, prefix=API_PREFIX)
 app.include_router(links_router.router, prefix=API_PREFIX)
 app.include_router(inspection_router.router, prefix=API_PREFIX)

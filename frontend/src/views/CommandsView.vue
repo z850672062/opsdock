@@ -6,6 +6,9 @@
         <p class="page-sub">搜索场景 → 选模板 → 填参数 → 生成带注释配置并复制（只生成文本，不会下发到设备）</p>
       </div>
       <n-space align="center">
+        <n-button @click="showAiModal = true">
+          <template #icon><n-icon :component="SparklesOutline" /></template>AI 兜底生成
+        </n-button>
         <n-button @click="showHistory = true">
           <template #icon><n-icon :component="TimeOutline" /></template>生成历史
         </n-button>
@@ -53,14 +56,9 @@
             <div class="empty-extra">
               <n-button v-if="hasFilter" @click="clearFilter">清空搜索 / 筛选</n-button>
               <n-button @click="router.push('/commands/manage')">管理 / 自定义模板</n-button>
-              <n-tooltip trigger="hover">
-                <template #trigger>
-                  <n-button disabled>
-                    <template #icon><n-icon :component="SparklesOutline" /></template>AI 兜底生成（M5 开放）
-                  </n-button>
-                </template>
-                没有合适的模板时，可在 M5 版本用 AI 助手描述需求生成配置：AI 生成 → 人工核对 → 可另存为模板。
-              </n-tooltip>
+              <n-button type="primary" secondary @click="showAiModal = true">
+                <template #icon><n-icon :component="SparklesOutline" /></template>用 AI 生成
+              </n-button>
             </div>
           </template>
         </n-empty>
@@ -91,6 +89,8 @@
         <n-empty v-else description="还没有生成记录" size="small" style="margin-top: 60px" />
       </n-drawer-content>
     </n-drawer>
+
+    <AiCommandModal v-model:show="showAiModal" @saved="load" />
   </div>
 </template>
 
@@ -100,6 +100,7 @@ import { useRouter } from 'vue-router';
 import { ConstructOutline, SearchOutline, SparklesOutline, TimeOutline } from '@vicons/ionicons5';
 import type { CommandHistoryItem, CommandTemplate } from '../api';
 import { commandApi } from '../api';
+import AiCommandModal from '../components/AiCommandModal.vue';
 import { CATEGORIES, VENDORS, categoryLabel, vendorLabel, vendorTagType } from '../utils/commandMeta';
 import { dialog, message } from '../ui';
 import { copyText, errorMessage, fmtDateTime } from '../utils/format';
@@ -111,6 +112,7 @@ const q = ref('');
 const vendor = ref('all');
 const category = ref<string | null>(null);
 const showHistory = ref(false);
+const showAiModal = ref(false);
 const history = ref<CommandHistoryItem[]>([]);
 
 const categoryOptions = CATEGORIES.map((c) => ({ label: c.label, value: c.value }));

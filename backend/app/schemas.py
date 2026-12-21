@@ -748,3 +748,162 @@ class CredentialTestOut(BaseModel):
 
 class TargetTestOut(BaseModel):
     results: list[CheckResultOut]
+
+
+# ---------- AI assistant ----------
+
+class AiProviderIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    base_url: str = Field(min_length=8, max_length=512)
+    api_key: str = Field(default="", max_length=1024)
+    model: str = Field(min_length=1, max_length=128)
+    timeout: int = Field(default=60, ge=5, le=600)
+    is_default: bool = False
+
+    @field_validator("name")
+    @classmethod
+    def _v_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("名称不能为空")
+        return v
+
+    @field_validator("base_url")
+    @classmethod
+    def _v_base_url(cls, v: str) -> str:
+        v = v.strip().rstrip("/")
+        low = v.lower()
+        if not (low.startswith("http://") or low.startswith("https://")):
+            raise ValueError("base_url 需以 http:// 或 https:// 开头")
+        return v
+
+    @field_validator("model")
+    @classmethod
+    def _v_model(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("模型名不能为空")
+        return v
+
+
+class AiProviderUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    base_url: str | None = Field(default=None, max_length=512)
+    api_key: str | None = Field(default=None, max_length=1024)
+    model: str | None = Field(default=None, max_length=128)
+    timeout: int | None = Field(default=None, ge=5, le=600)
+    is_default: bool | None = None
+
+    @field_validator("base_url")
+    @classmethod
+    def _v_base_url(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip().rstrip("/")
+        if not (v.lower().startswith("http://") or v.lower().startswith("https://")):
+            raise ValueError("base_url 需以 http:// 或 https:// 开头")
+        return v
+
+    @field_validator("name", "model")
+    @classmethod
+    def _v_strip(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        if not v:
+            raise ValueError("不能为空")
+        return v
+
+
+class AiProviderOut(BaseModel):
+    id: int
+    name: str
+    base_url: str
+    model: str
+    timeout: int
+    is_default: bool
+    api_key_set: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class AiProviderTestIn(BaseModel):
+    base_url: str
+    api_key: str = ""
+    model: str = ""
+    provider_id: int | None = None
+
+
+class AiProviderTestOut(BaseModel):
+    ok: bool
+    message: str
+    models: list[str] = Field(default_factory=list)
+
+
+class AiConversationIn(BaseModel):
+    title: str | None = Field(default=None, max_length=128)
+
+
+class AiConversationUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=128)
+    provider_id: int | None = None
+
+
+class AiConversationOut(ORMModel):
+    id: int
+    title: str
+    provider_id: int | None
+    model: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class AiMessageOut(ORMModel):
+    id: int
+    conversation_id: int
+    role: str
+    content: str
+    tool_calls: list[dict[str, Any]] | None
+    tool_call_id: str | None
+    created_at: datetime
+
+
+class AiActionOut(ORMModel):
+    id: int
+    conversation_id: int
+    message_id: int | None
+    tool_call_id: str | None
+    tool_name: str
+    args: dict[str, Any]
+    summary: str
+    risk: str
+    status: str
+    created_at: datetime
+    decided_at: datetime | None
+    decided_by: str | None
+    result: dict[str, Any] | None
+
+
+class AiConversationDetailOut(AiConversationOut):
+    messages: list[AiMessageOut] = Field(default_factory=list)
+    pending_actions: list[AiActionOut] = Field(default_factory=list)
+
+
+class AiChatIn(BaseModel):
+    content: str = Field(min_length=1, max_length=8000)
+
+
+class AiCommandGenerateIn(BaseModel):
+    vendor: Literal["huawei", "h3c", "cisco", "ruijie"]
+    description: str = Field(min_length=1, max_length=2000)
+    platform: str = Field(default="", max_length=128)
+    category: str = Field(default="other", max_length=32)
+    extra: str = Field(default="", max_length=1000)
+
+
+class AiCommandGenerateOut(BaseModel):
+    content: str
+    vendor: str
+    provider_name: str
+    model: str
+    history_id: int

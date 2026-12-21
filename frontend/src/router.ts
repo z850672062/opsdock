@@ -21,7 +21,7 @@ const router = createRouter({
         { path: 'inspection/credentials', name: 'inspection-credentials', component: () => import('./views/InspectionCredentialsView.vue') },
         { path: 'inspection/schedules', name: 'inspection-schedules', component: () => import('./views/InspectionSchedulesView.vue') },
         { path: 'inspection/runs/:id', name: 'inspection-run', component: () => import('./views/InspectionRunDetailView.vue') },
-        { path: 'ai', name: 'ai', component: () => import('./views/ComingSoonView.vue') },
+        { path: 'ai', name: 'ai', component: () => import('./views/AiView.vue') },
         { path: 'settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
         { path: 'audit', name: 'audit', component: () => import('./views/AuditView.vue') },
       ],
