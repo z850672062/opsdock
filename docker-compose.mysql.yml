@@ -3,7 +3,8 @@
 # 首次从 SQLite 迁移数据：见 docs/DEPLOYMENT.md「使用 MySQL」一节
 services:
   mysql:
-    image: mysql:8.4
+    # 国内拉取慢/超时可换镜像源，例如在 .env 里设置 MYSQL_IMAGE=docker.m.daocloud.io/library/mysql:8.4
+    image: ${MYSQL_IMAGE:-mysql:8.4}
     container_name: opsdock-mysql
     restart: unless-stopped
     environment:
