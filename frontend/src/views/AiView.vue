@@ -811,8 +811,19 @@ onUnmounted(() => {
 .assistant-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .md-text { font-size: 14px; line-height: 1.7; word-break: break-word; }
 .md-text :deep(code) { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: rgba(127, 127, 127, .14); padding: 1px 5px; border-radius: 4px; }
-.md-text :deep(.md-h) { font-weight: 700; font-size: 15px; margin: 2px 0; }
-.md-text :deep(.md-li) { padding-left: 2px; }
+.md-text :deep(.md-h) { font-weight: 700; margin: 8px 0 3px; font-size: 15px; }
+.md-text :deep(.md-h1) { font-size: 18px; }
+.md-text :deep(.md-h2) { font-size: 16px; }
+.md-text :deep(.md-h4) { font-size: 14px; }
+.md-text :deep(.md-p) { margin: 3px 0; }
+.md-text :deep(.md-ul), .md-text :deep(.md-ol) { margin: 4px 0; padding-left: 22px; }
+.md-text :deep(.md-ul li), .md-text :deep(.md-ol li) { margin: 2px 0; }
+.md-text :deep(.md-table-wrap) { overflow-x: auto; margin: 8px 0; }
+.md-text :deep(.md-table) { border-collapse: collapse; width: 100%; font-size: 13px; }
+.md-text :deep(.md-table th), .md-text :deep(.md-table td) { border: 1px solid var(--od-border); padding: 5px 10px; text-align: left; vertical-align: top; }
+.md-text :deep(.md-table th) { background: rgba(127, 127, 127, .09); font-weight: 600; white-space: nowrap; }
+.md-text :deep(.md-quote) { margin: 6px 0; padding: 3px 12px; border-left: 3px solid var(--od-border); opacity: .85; }
+.md-text :deep(.md-hr) { border: none; border-top: 1px solid var(--od-border); margin: 10px 0; }
 .md-text :deep(a) { color: var(--od-primary); }
 .code-block { border: 1px solid var(--od-border); border-radius: 10px; overflow: hidden; background: rgba(127, 127, 127, .06); }
 .code-head { display: flex; align-items: center; justify-content: space-between; padding: 3px 8px 3px 12px; border-bottom: 1px solid var(--od-border); font-size: 11.5px; }
