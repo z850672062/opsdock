@@ -78,12 +78,15 @@
         </div>
         <div class="grid2">
           <n-form-item v-if="credTypesForTarget(form.type).length" label="凭据" required>
-            <n-select v-model:value="form.credential_id" :options="credOptions" placeholder="选择凭据" />
+            <div class="w-full">
+              <n-select v-model:value="form.credential_id" :options="credOptions" placeholder="选择凭据" />
+              <div v-if="!credOptions.length" class="hint muted">还没有对应类型的凭据，请先到「凭据管理」新增。</div>
+            </div>
           </n-form-item>
           <n-form-item label="关联平台链接（可选）">
             <div class="w-full">
               <n-select :value="form.link_id" :options="linkOptions" filterable placeholder="不关联" @update:value="onLinkChange" />
-              <div class="hint muted">选择链接后自动填充名称与 URL（URL 类型优先用内网地址），巡检结果会回写该链接的状态灯。</div>
+              <div class="hint muted">选择链接后自动填充名称与地址：URL 类型填完整 URL；SNMP / SSH / 端口类型从 URL 中提取主机 / IP（优先用内网地址）。巡检结果会回写该链接的状态灯。</div>
             </div>
           </n-form-item>
         </div>
@@ -164,7 +167,7 @@ const form = reactive({
   type: 'url' as string,
   host: '',
   port: null as number | null,
-  credential_id: 0,
+  credential_id: null as number | null,
   link_id: 0,
   tags: '',
   enabled: true,
@@ -174,15 +177,31 @@ const form = reactive({
 let autoName = '';
 let autoHost = '';
 
+function extractHost(url: string): string {
+  try {
+    const host = new URL(url).hostname || '';
+    return host.replace(/^\[|\]$/g, '');
+  } catch {
+    return '';
+  }
+}
+
 function applyLinkAutofill() {
   if (!form.link_id) return;
   const link = links.value.find((l) => l.id === form.link_id);
   if (!link) return;
+  const primaryUrl = link.url_internal || link.url || '';
   if (form.type === 'url') {
-    const url = link.url_internal || link.url;
     if (!form.host.trim() || form.host === autoHost) {
-      form.host = url;
-      autoHost = url;
+      form.host = primaryUrl;
+      autoHost = primaryUrl;
+    }
+  } else {
+    // SNMP / SSH / 端口等类型：从链接 URL 中提取主机名或 IP
+    const h = extractHost(primaryUrl);
+    if (h && (!form.host.trim() || form.host === autoHost)) {
+      form.host = h;
+      autoHost = h;
     }
   }
   if (!form.name.trim() || form.name === autoName) {
@@ -266,7 +285,7 @@ function resetForm() {
   form.type = 'url';
   form.host = '';
   form.port = null;
-  form.credential_id = 0;
+  form.credential_id = null;
   form.link_id = 0;
   form.tags = '';
   form.enabled = true;
@@ -287,7 +306,7 @@ function openEdit(t: TargetItem) {
   form.type = t.type;
   form.host = t.host;
   form.port = t.port;
-  form.credential_id = t.credential_id || 0;
+  form.credential_id = t.credential_id || null;
   form.link_id = t.link_id || 0;
   form.tags = (t.tags || []).join(', ');
   form.enabled = t.enabled;
@@ -302,9 +321,9 @@ function onTypeChange(v: string) {
   form.type = v;
   if (v === 'url') {
     form.port = null;
-    form.credential_id = 0;
+    form.credential_id = null;
   } else if (!credTypesForTarget(v).includes(creds.value.find((c) => c.id === form.credential_id)?.type || '')) {
-    form.credential_id = 0;
+    form.credential_id = null;
   }
   if (v === 'server_ssh' || v === 'netdev_ssh') form.port = form.port || 22;
   else if (v === 'netdev_snmp') form.port = form.port || 161;
