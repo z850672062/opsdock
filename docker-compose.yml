@@ -22,4 +22,5 @@ services:
       # - OPSDOCK_ADMIN_PASSCODE=
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    init: true
     restart: unless-stopped
