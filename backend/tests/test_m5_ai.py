@@ -316,3 +316,18 @@ def test_opencode_session_and_user_agent_headers():
     h2 = ai_engine._headers("k", session_id="s", opencode=ai_engine._is_opencode_provider(p2))
     assert "x-opencode-session" not in h2
     assert h2["User-Agent"].startswith("OpsDock/")
+
+
+def test_favicon_endpoint_returns_204_when_unavailable():
+    import socket as _socket
+
+    s = _socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    with _client() as c:
+        r = c.get("/api/v1/links/favicon", params={"url": f"http://127.0.0.1:{port}/"})
+        assert r.status_code == 204
+        # second call is served from the negative cache immediately
+        r2 = c.get("/api/v1/links/favicon", params={"url": f"http://127.0.0.1:{port}/"})
+        assert r2.status_code == 204

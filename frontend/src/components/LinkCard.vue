@@ -1,7 +1,7 @@
 <template>
   <div class="link-card" draggable="true" @dragstart="$emit('dragstart', $event, link)">
     <div class="lc-icon">
-      <img v-if="showImg" :src="iconSrc" alt="" @error="onImgError" />
+      <img v-if="showImg" :src="iconSrc" alt="" loading="lazy" decoding="async" @error="onImgError" />
       <span v-else class="lc-letter">{{ letter }}</span>
     </div>
     <div class="lc-main" @click="$emit('open', link)">

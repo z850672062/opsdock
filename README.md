@@ -5,7 +5,7 @@
 > 把散落的运维平台、工具和设备，停靠到一个工作台。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/v1.0.0%20released-brightgreen)
+![Status](https://img.shields.io/badge/v1.0.1-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 

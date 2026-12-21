@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -276,6 +277,9 @@ async def upload_icon(
     return {"url": f"/api/v1/uploads/icons/{name}"}
 
 
+FAVICON_MISS_TTL = 24 * 3600
+
+
 @router.get("/links/favicon")
 def get_favicon(url: str, _: User = Depends(get_current_user)) -> Response:
     parsed = urlparse(url)
@@ -287,11 +291,20 @@ def get_favicon(url: str, _: User = Depends(get_current_user)) -> Response:
     key = hashlib.sha1(origin.encode("utf-8")).hexdigest()
     data_file = cache_dir / key
     ct_file = cache_dir / f"{key}.ct"
+    miss_file = cache_dir / f"{key}.missing"
     if not data_file.exists():
+        # 负面缓存：24 小时内取不到图标的源直接返回 204（不重复请求，也不在浏览器控制台刷 404）
+        if miss_file.exists():
+            try:
+                if time.time() - miss_file.stat().st_mtime < FAVICON_MISS_TTL:
+                    return Response(status_code=204)
+                miss_file.unlink(missing_ok=True)
+            except OSError:
+                pass
         try:
             import httpx
 
-            headers = {"User-Agent": "Mozilla/5.0 (compatible; OpsDock/0.1)"}
+            headers = {"User-Agent": "Mozilla/5.0 (compatible; OpsDock/1.0)"}
             with httpx.Client(timeout=3.5, follow_redirects=True, headers=headers) as client:
                 resp = client.get(origin + "/favicon.ico")
                 if resp.status_code >= 400 or not resp.content or len(resp.content) > 300_000:
@@ -301,8 +314,14 @@ def get_favicon(url: str, _: User = Depends(get_current_user)) -> Response:
                     ctype = "image/x-icon"
                 data_file.write_bytes(resp.content)
                 ct_file.write_text(ctype, encoding="utf-8")
+            if miss_file.exists():
+                miss_file.unlink(missing_ok=True)
         except Exception:  # noqa: BLE001
-            api_error(404, "FAVICON_NOT_FOUND", "未获取到图标")
+            try:
+                miss_file.write_text(str(int(time.time())), encoding="utf-8")
+            except OSError:
+                pass
+            return Response(status_code=204)
     ctype = ct_file.read_text(encoding="utf-8").strip() if ct_file.exists() else "image/x-icon"
     return Response(content=data_file.read_bytes(), media_type=ctype, headers={"Cache-Control": "public, max-age=86400"})
 
