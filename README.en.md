@@ -5,7 +5,7 @@
 > Dock all your scattered ops platforms, tools and devices into one workbench.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/v1.1.0-brightgreen)
+![Status](https://img.shields.io/badge/v1.2.0-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 
@@ -163,6 +163,13 @@ npm run dev        # http://localhost:5173 , /api proxied to :8080
 - Safety: credentials and API keys never enter the model context; tool results are truncated to 8 KB and treated as data, not instructions (prompt-injection mitigation); the system prompt requires tool-backed facts, confirmation for writes, and never claims commands were pushed to devices
 - Command fallback generation: an "AI fallback" entry on the command generator / template page — choose a vendor and describe the requirement → annotated config with a prominent "AI generated, verify before use" notice → copy code-block commands or "Save as template" (creates a custom template editable in template management); recorded in command history (`source=ai`)
 - If a model does not support tool calling (Function Calling), a clear message is shown
+- v1.2.0 conversation workspace enhancements (inspired by [pi-web](https://github.com/agegr/pi-web)):
+  - Conversation search (title / message content), rename, export as Markdown / JSON
+  - Branching: "Branch" from an assistant message creates a standalone conversation; "Edit & branch" on a user message creates a branch and re-asks with the edited content
+  - Regenerate the last assistant reply
+  - `#` references: type `#` to pick other conversations (up to 3) as background context (truncated and marked as reference data)
+  - Context compaction: older messages are summarised by the model into a summary card, recent messages are kept
+  - Token usage: per-reply token usage (provider `usage` when available, otherwise estimated); header shows context usage and message count
 
 ## Tech Stack
 

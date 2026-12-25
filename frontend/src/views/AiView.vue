@@ -15,6 +15,9 @@
         <n-button type="primary" block @click="newConversation">
           <template #icon><n-icon :component="AddOutline" /></template>新建对话
         </n-button>
+        <n-input v-model:value="convQuery" size="small" clearable placeholder="搜索对话 / 消息" @update:value="onConvQueryChange">
+          <template #prefix><n-icon :component="SearchOutline" /></template>
+        </n-input>
         <div class="conv-list">
           <div v-for="c in conversations" :key="c.id" class="conv-item" :class="{ active: c.id === activeId }" @click="selectConversation(c.id)">
             <n-icon :component="ChatbubblesOutline" class="conv-ico" />
@@ -43,6 +46,9 @@
               </template>
             </div>
             <div class="chat-head-right">
+              <span v-if="contextTokensText" class="chat-stats muted" :title="statsTitle">{{ contextTokensText }} · {{ msgCount }} 条消息</span>
+              <n-button size="small" secondary :disabled="busy || compacting" :loading="compacting" title="把较早的消息压缩成一条摘要，减少上下文占用" @click="compactConv">压缩上下文</n-button>
+              <n-button size="small" secondary title="导出为 Markdown" @click="exportConv">导出</n-button>
               <span class="muted" style="font-size: 12px">模型</span>
               <n-select :value="activeConv.provider_id || 0" :options="providerSelectOptions" size="small" style="width: 220px" @update:value="changeProvider" />
             </div>
@@ -58,8 +64,41 @@
             </div>
 
             <template v-for="it in historyItems" :key="it.key">
-              <div v-if="it.role === 'user'" class="msg-row user">
-                <div class="bubble user-bubble">{{ it.content }}</div>
+              <div v-if="it.role === 'summary'" class="summary-card">
+                <div class="summary-head">
+                  <n-tag size="tiny" type="info" :bordered="false">历史摘要</n-tag>
+                  <span class="muted">较早的对话已压缩为要点</span>
+                  <n-button text size="tiny" @click="summaryOpen = !summaryOpen">{{ summaryOpen ? '收起' : '展开' }}</n-button>
+                </div>
+                <div v-if="summaryOpen" class="assistant-body summary-body">
+                  <template v-for="(blk, bi) in it.blocks" :key="bi">
+                    <div v-if="blk.type === 'text'" class="md-text" v-html="blk.html"></div>
+                    <pre v-else class="summary-code">{{ blk.content }}</pre>
+                  </template>
+                </div>
+              </div>
+              <div v-else-if="it.role === 'user'" class="msg-row user">
+                <div class="user-wrap">
+                  <div v-if="it.refs.length" class="ref-line">
+                    <n-tag v-for="r in it.refs" :key="r.id" size="tiny" :bordered="false">引用 #{{ r.id }} {{ r.title }}</n-tag>
+                  </div>
+                  <template v-if="editingMsgId === it.msgId">
+                    <div class="edit-box">
+                      <n-input v-model:value="editDraft" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" />
+                      <div class="edit-btns">
+                        <n-button size="tiny" @click="cancelEdit">取消</n-button>
+                        <n-button size="tiny" type="primary" :loading="forking" :disabled="!editDraft.trim() || busy" @click="submitEditBranch">保存并分支重发</n-button>
+                      </div>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <div class="bubble user-bubble">{{ it.content }}</div>
+                    <div class="msg-actions user-actions">
+                      <n-button text size="tiny" @click="copyText(it.content)">复制</n-button>
+                      <n-button text size="tiny" :disabled="busy" @click="startEditUser(it)">编辑并分支</n-button>
+                    </div>
+                  </template>
+                </div>
               </div>
               <div v-else class="msg-row assistant">
                 <div class="avatar">AI</div>
@@ -76,6 +115,11 @@
                       <pre>{{ blk.content }}</pre>
                     </div>
                   </template>
+                  <div class="msg-actions">
+                    <n-button text size="tiny" @click="copyText(it.rawContent)">复制</n-button>
+                    <n-button text size="tiny" :disabled="busy" @click="forkFrom(it.msgId)">分支</n-button>
+                    <n-button v-if="it.isLast" text size="tiny" :disabled="busy || streaming" @click="regenerate">重新生成</n-button>
+                  </div>
                 </div>
               </div>
             </template>
@@ -101,7 +145,12 @@
 
             <template v-for="it in live" :key="it.key">
               <div v-if="it.kind === 'user'" class="msg-row user">
-                <div class="bubble user-bubble">{{ it.content }}</div>
+                <div class="user-wrap">
+                  <div v-if="it.refs && it.refs.length" class="ref-line">
+                    <n-tag v-for="r in it.refs" :key="r.id" size="tiny" :bordered="false">引用 #{{ r.id }} {{ r.title }}</n-tag>
+                  </div>
+                  <div class="bubble user-bubble">{{ it.content }}</div>
+                </div>
               </div>
               <div v-else-if="it.kind === 'tool'" class="tool-line">
                 <n-tag size="tiny" :type="it.ok ? 'success' : 'error'" :bordered="false">{{ it.ok ? '完成' : '出错' }}</n-tag>
@@ -165,22 +214,36 @@
             <n-alert type="error" :bordered="false" closable @close="chatError = ''">{{ chatError }}</n-alert>
           </div>
 
-          <div class="composer">
-            <n-input
-              v-model:value="input"
-              type="textarea"
-              :autosize="{ minRows: 2, maxRows: 6 }"
-              :placeholder="inputPlaceholder"
-              :disabled="busy"
-              @keydown="onInputKeydown"
-            />
-            <div class="composer-btns">
-              <n-button v-if="busy" type="warning" secondary @click="stopStream">
-                <template #icon><n-icon :component="StopCircleOutline" /></template>停止
-              </n-button>
-              <n-button v-else type="primary" :disabled="!input.trim()" @click="sendText(input)">
-                <template #icon><n-icon :component="SendOutline" /></template>发送
-              </n-button>
+          <div class="composer-wrap">
+            <div v-if="refs.length" class="ref-chips">
+              <n-tag v-for="r in refs" :key="r.id" size="small" closable :bordered="false" @close="removeRef(r.id)">
+                引用会话 #{{ r.id }}：{{ r.title }}
+              </n-tag>
+            </div>
+            <div v-if="hashOpen" class="hash-picker">
+              <div class="hash-title muted">引用其他会话作为背景资料（Enter 选第一个，Esc 取消）</div>
+              <div v-for="c in hashOptions" :key="c.id" class="hash-item" @mousedown.prevent="pickRef(c)">
+                <n-icon :component="ChatbubblesOutline" /><span class="hash-name">{{ c.title }}</span>
+              </div>
+              <div v-if="!hashOptions.length" class="muted hash-empty">没有匹配的会话</div>
+            </div>
+            <div class="composer">
+              <n-input
+                v-model:value="input"
+                type="textarea"
+                :autosize="{ minRows: 2, maxRows: 6 }"
+                :placeholder="inputPlaceholder"
+                :disabled="busy"
+                @keydown="onInputKeydown"
+              />
+              <div class="composer-btns">
+                <n-button v-if="busy" type="warning" secondary @click="stopStream">
+                  <template #icon><n-icon :component="StopCircleOutline" /></template>停止
+                </n-button>
+                <n-button v-else type="primary" :disabled="!input.trim()" @click="sendText(input)">
+                  <template #icon><n-icon :component="SendOutline" /></template>发送
+                </n-button>
+              </div>
             </div>
           </div>
         </template>
@@ -277,6 +340,7 @@ import {
   ChatbubblesOutline,
   CopyOutline,
   CreateOutline,
+  SearchOutline,
   SendOutline,
   SettingsOutline,
   ShieldCheckmarkOutline,
@@ -306,6 +370,14 @@ const scrollEl = ref<HTMLElement | null>(null);
 let abortCtrl: AbortController | null = null;
 const titleEditing = ref(false);
 const titleDraft = ref('');
+const convQuery = ref('');
+let convSearchTimer: ReturnType<typeof setTimeout> | null = null;
+const refs = ref<{ id: number; title: string }[]>([]);
+const editingMsgId = ref<number | null>(null);
+const editDraft = ref('');
+const forking = ref(false);
+const compacting = ref(false);
+const summaryOpen = ref(false);
 const suggestions = [
   '上周巡检有哪些失败项？',
   '帮我搜索 zabbix 相关的链接',
@@ -318,14 +390,55 @@ const activeConv = computed<AiConversationItem | null>(() => {
   return conversations.value.find((c) => c.id === activeId.value) || (detail.value && detail.value.id === activeId.value ? detail.value : null);
 });
 const detailPending = computed<AiActionItem[]>(() => detail.value?.pending_actions || []);
-const historyItems = computed(() => {
+type HistoryItem =
+  | { key: string; role: 'user'; msgId: number; content: string; refs: { id: number; title: string }[] }
+  | { key: string; role: 'assistant'; msgId: number; blocks: MdBlock[]; rawContent: string; isLast: boolean }
+  | { key: string; role: 'summary'; blocks: MdBlock[] };
+
+const historyItems = computed<HistoryItem[]>(() => {
   const msgs = detail.value?.messages || [];
-  const out: Array<{ key: string; role: 'user' | 'assistant'; content?: string; blocks?: MdBlock[] }> = [];
+  const out: HistoryItem[] = [];
+  let lastAssistantKey: string | null = null;
   for (const m of msgs) {
-    if (m.role === 'user') out.push({ key: 'm' + m.id, role: 'user', content: m.content || '' });
-    else if (m.role === 'assistant' && (m.content || '').trim()) out.push({ key: 'm' + m.id, role: 'assistant', blocks: parseMarkdownBlocks(m.content) });
+    if (m.role === 'user') {
+      out.push({ key: 'm' + m.id, role: 'user', msgId: m.id, content: m.content || '', refs: (m.refs as any[]) || [] });
+    } else if (m.role === 'summary') {
+      out.push({ key: 'm' + m.id, role: 'summary', blocks: parseMarkdownBlocks(m.content || '') });
+    } else if (m.role === 'assistant' && (m.content || '').trim()) {
+      const key = 'm' + m.id;
+      out.push({ key, role: 'assistant', msgId: m.id, blocks: parseMarkdownBlocks(m.content || ''), rawContent: m.content || '', isLast: false });
+      lastAssistantKey = key;
+    }
+  }
+  if (lastAssistantKey) {
+    const last = out.find((x) => x.key === lastAssistantKey);
+    if (last && last.role === 'assistant') last.isLast = true;
   }
   return out;
+});
+const msgCount = computed(() => (detail.value?.messages || []).filter((m) => m.role === 'user' || m.role === 'assistant').length);
+const contextTokensText = computed(() => {
+  const n = detail.value?.context_tokens || 0;
+  if (!n) return '';
+  return n >= 1000 ? '约 ' + (n / 1000).toFixed(1) + 'k tokens' : '约 ' + n + ' tokens';
+});
+const statsTitle = computed(() => {
+  const d = detail.value;
+  const est = d?.context_tokens ? `当前上下文约 ${d.context_tokens} tokens（按字符估算，最近 40 条消息）` : '';
+  const total = d?.total_tokens ? `累计输出/输入估算 ${d.total_tokens} tokens` : '';
+  return [est, total].filter(Boolean).join('；') || '上下文占用';
+});
+const hashMatch = computed(() => {
+  const m = /(^|\s)#([^\s#]*)$/.exec(input.value);
+  return m ? { prefixLen: input.value.length - m[2].length - 1, query: m[2] } : null;
+});
+const hashOpen = computed(() => !busy.value && activeId.value != null && !!hashMatch.value);
+const hashOptions = computed(() => {
+  const q = (hashMatch.value?.query || '').toLowerCase();
+  const used = new Set(refs.value.map((r) => r.id));
+  return conversations.value
+    .filter((c) => c.id !== activeId.value && !used.has(c.id) && (!q || c.title.toLowerCase().includes(q)))
+    .slice(0, 8);
 });
 const streamBlocks = computed<MdBlock[]>(() => parseMarkdownBlocks(streamingText.value));
 const providerSelectOptions = computed(() => [
@@ -373,10 +486,17 @@ async function loadProviders() {
 }
 async function loadConversations() {
   try {
-    conversations.value = await aiApi.conversations();
+    const q = convQuery.value.trim();
+    conversations.value = await aiApi.conversations(q || undefined);
   } catch (err) {
     message.error(errorMessage(err));
   }
+}
+function onConvQueryChange() {
+  if (convSearchTimer) clearTimeout(convSearchTimer);
+  convSearchTimer = setTimeout(() => {
+    loadConversations();
+  }, 280);
 }
 async function reloadDetail(silent = false) {
   if (activeId.value == null) {
@@ -407,6 +527,9 @@ async function selectConversation(id: number) {
   streamingText.value = '';
   chatError.value = '';
   titleEditing.value = false;
+  refs.value = [];
+  editingMsgId.value = null;
+  summaryOpen.value = false;
   await reloadDetail();
   scrollToBottom();
 }
@@ -520,6 +643,10 @@ function handleEvent(ev: string, data: any) {
             : '执行失败：' + JSON.stringify(data.result)
           : '已取消该操作，正在继续…',
     });
+  } else if (ev === 'reset') {
+    live.value = [];
+    streamingText.value = '';
+    waitingConfirm.value = false;
   } else if (ev === 'done') {
     waitingConfirm.value = false;
   } else if (ev === 'error') {
@@ -543,11 +670,14 @@ async function sendText(text?: string) {
   streaming.value = false;
   streamingText.value = '';
   waitingConfirm.value = false;
-  live.value = [{ key: 'u' + Date.now(), kind: 'user', content }];
+  const refIds = refs.value.map((r) => r.id);
+  const refSnap = [...refs.value];
+  refs.value = [];
+  live.value = [{ key: 'u' + Date.now(), kind: 'user', content, refs: refSnap }];
   abortCtrl = new AbortController();
   scrollToBottom();
   try {
-    await streamSse(`/ai/conversations/${activeId.value}/chat`, { content }, handleEvent, abortCtrl.signal);
+    await streamSse(`/ai/conversations/${activeId.value}/chat`, { content, refs: refIds }, handleEvent, abortCtrl.signal);
   } catch (err: any) {
     if (err?.name === 'AbortError') {
       message.info('已停止生成');
@@ -606,10 +736,182 @@ function stopStream() {
 }
 
 function onInputKeydown(e: KeyboardEvent) {
+  if (hashOpen.value) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      removeHashToken();
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && hashOptions.value.length) {
+      e.preventDefault();
+      pickRef(hashOptions.value[0]);
+      return;
+    }
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     if (!busy.value) sendText(input.value);
   }
+}
+
+function removeHashToken() {
+  const m = hashMatch.value;
+  if (!m) return;
+  input.value = input.value.slice(0, m.prefixLen).replace(/\s+$/, '');
+}
+function pickRef(c: AiConversationItem) {
+  if (refs.value.length >= 3) {
+    message.warning('最多引用 3 个会话');
+    removeHashToken();
+    return;
+  }
+  if (!refs.value.some((r) => r.id === c.id)) refs.value.push({ id: c.id, title: c.title });
+  removeHashToken();
+}
+function removeRef(id: number) {
+  refs.value = refs.value.filter((r) => r.id !== id);
+}
+
+function startEditUser(it: Extract<HistoryItem, { role: 'user' }>) {
+  editingMsgId.value = it.msgId;
+  editDraft.value = it.content;
+}
+function cancelEdit() {
+  editingMsgId.value = null;
+  editDraft.value = '';
+}
+async function forkFrom(msgId: number) {
+  if (busy.value || activeId.value == null) return;
+  try {
+    const forked = await aiApi.forkConversation(activeId.value, { up_to_message_id: msgId });
+    await loadConversations();
+    activeId.value = forked.id;
+    live.value = [];
+    chatError.value = '';
+    refs.value = [];
+    editingMsgId.value = null;
+    summaryOpen.value = false;
+    await reloadDetail();
+    scrollToBottom();
+    message.success('已创建分支会话');
+  } catch (err) {
+    message.error(errorMessage(err));
+  }
+}
+async function submitEditBranch() {
+  if (busy.value || forking.value || activeId.value == null || editingMsgId.value == null) return;
+  const content = editDraft.value.trim();
+  if (!content) return;
+  if (!providers.value.length) {
+    message.warning('请先在“模型设置”中配置模型服务');
+    return;
+  }
+  forking.value = true;
+  try {
+    const msgs = detail.value?.messages || [];
+    const idx = msgs.findIndex((m) => m.id === editingMsgId.value);
+    let prevId: number | null = null;
+    for (let i = idx - 1; i >= 0; i--) {
+      if (msgs[i].role !== 'summary') {
+        prevId = msgs[i].id;
+        break;
+      }
+    }
+    const forked = await aiApi.forkConversation(activeId.value, { up_to_message_id: prevId });
+    await loadConversations();
+    activeId.value = forked.id;
+    editingMsgId.value = null;
+    editDraft.value = '';
+    live.value = [];
+    chatError.value = '';
+    await reloadDetail();
+    message.success('已创建分支，正在重新发送…');
+    await sendText(content);
+  } catch (err) {
+    message.error(errorMessage(err));
+  } finally {
+    forking.value = false;
+  }
+}
+async function regenerate() {
+  if (busy.value || activeId.value == null) return;
+  if (!providers.value.length) {
+    message.warning('请先在“模型设置”中配置模型服务');
+    return;
+  }
+  // 先从界面去掉最后一条回答，流式过程直接看到新回答
+  const d = detail.value;
+  if (d) {
+    let lastUserIdx = -1;
+    for (let i = d.messages.length - 1; i >= 0; i--) {
+      if (d.messages[i].role === 'user') {
+        lastUserIdx = i;
+        break;
+      }
+    }
+    if (lastUserIdx >= 0) d.messages = d.messages.slice(0, lastUserIdx + 1);
+    d.pending_actions = [];
+  }
+  busy.value = true;
+  streaming.value = false;
+  streamingText.value = '';
+  waitingConfirm.value = false;
+  live.value = [];
+  chatError.value = '';
+  abortCtrl = new AbortController();
+  scrollToBottom();
+  try {
+    await streamSse(`/ai/conversations/${activeId.value}/regenerate`, {}, handleEvent, abortCtrl.signal);
+  } catch (err: any) {
+    if (err?.name === 'AbortError') message.info('已停止生成');
+    else {
+      chatError.value = errorMessage(err);
+      message.error(chatError.value);
+    }
+  } finally {
+    busy.value = false;
+    streaming.value = false;
+    streamingText.value = '';
+    waitingConfirm.value = false;
+    abortCtrl = null;
+    await reloadDetail(true);
+    await loadConversations();
+    live.value = [];
+    scrollToBottom();
+  }
+}
+function compactConv() {
+  if (busy.value || compacting.value || activeId.value == null) return;
+  dialog.warning({
+    title: '压缩上下文',
+    content: '将把较早的对话压缩成一条要点摘要，只保留最近几条消息继续对话；原始较早消息会被摘要替代。继续吗？',
+    positiveText: '压缩',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      compacting.value = true;
+      try {
+        const res = await aiApi.compactConversation(activeId.value!);
+        detail.value = res;
+        summaryOpen.value = true;
+        await loadConversations();
+        message.success('已压缩，较早的对话已归纳为摘要');
+        scrollToBottom();
+      } catch (err) {
+        message.error(errorMessage(err));
+      } finally {
+        compacting.value = false;
+      }
+    },
+  });
+}
+function exportConv() {
+  if (activeId.value == null) return;
+  const a = document.createElement('a');
+  a.href = aiApi.exportUrl(activeId.value, 'md');
+  a.download = '';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 // ---------------- provider settings ----------------
@@ -862,6 +1164,28 @@ onUnmounted(() => {
 .prov-form-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .prov-form-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .footer { display: flex; justify-content: flex-end; }
+.user-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 78%; }
+.user-wrap .bubble { max-width: 100%; }
+.ref-line { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.msg-actions { display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
+.msg-row:hover .msg-actions { opacity: .85; }
+.user-actions { justify-content: flex-end; }
+.edit-box { width: min(560px, 78vw); display: flex; flex-direction: column; gap: 6px; }
+.edit-btns { display: flex; gap: 6px; justify-content: flex-end; }
+.summary-card { border: 1px dashed var(--od-border); border-radius: 10px; padding: 8px 12px; background: rgba(47, 111, 237, .04); }
+.summary-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.summary-body { margin-top: 6px; }
+.summary-code { margin: 4px 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--od-border); overflow-x: auto; font-size: 12px; }
+.chat-stats { font-size: 12px; white-space: nowrap; }
+.composer-wrap { position: relative; border-top: 1px solid var(--od-border); }
+.composer-wrap .composer { border-top: none; }
+.ref-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 16px 0; }
+.hash-picker { position: absolute; left: 16px; right: 16px; bottom: calc(100% + 4px); max-height: 240px; overflow: auto; background: var(--od-card); border: 1px solid var(--od-border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 6px; z-index: 20; }
+.hash-title { font-size: 11.5px; padding: 2px 6px 6px; }
+.hash-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.hash-item:hover { background: var(--od-hover); }
+.hash-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hash-empty { font-size: 12px; padding: 6px 8px; }
 @media (max-width: 800px) {
   .ai-page { height: auto; }
   .ai-layout { grid-template-columns: 1fr; }

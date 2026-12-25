@@ -5,7 +5,7 @@
 > 把散落的运维平台、工具和设备，停靠到一个工作台。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/v1.1.0-brightgreen)
+![Status](https://img.shields.io/badge/v1.2.0-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 
@@ -163,6 +163,13 @@ npm run dev        # http://localhost:5173 ，/api 代理到 8080
 - 安全：凭据与 API Key 永不进入模型上下文；工具返回截断 8KB 并视作数据而非指令（防提示注入）；系统提示词约束“只调用工具查真实数据、写操作需确认、不声称已下发设备”
 - 命令兜底生成：命令生成器 / 模板生成页的「AI 兜底生成」入口——选厂商、填需求 → 生成带注释配置（显著“AI 生成，请人工核对”提示）→ 可复制代码块命令，或「另存为模板」直接存为自定义模板（可再去模板管理编辑参数）；结果记入命令生成历史（source=ai）
 - 模型不支持工具调用（Function Calling）时会返回明确提示
+- v1.2.0 会话工作区增强（借鉴 [pi-web](https://github.com/agegr/pi-web)）：
+  - 会话搜索（按标题 / 消息内容）、重命名、导出 Markdown / JSON
+  - 分支：助手消息「分支」创建独立会话；用户消息「编辑并分支重发」以修改后的内容新建分支并重新提问
+  - 重新生成：最后一条回答可一键重新生成
+  - `#` 引用其他会话：输入 `#` 选择会话（最多 3 个）作为背景资料注入模型上下文（截断、标注为参考资料）
+  - 压缩上下文：把较早消息交给模型归纳为一条「历史摘要」卡片，保留最近消息继续对话
+  - token 用量：记录每次回答的 token 用量（优先模型返回的 usage，否则估算）；对话头部显示当前上下文占用与消息数
 
 ## 技术栈
 

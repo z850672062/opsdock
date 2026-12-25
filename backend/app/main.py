@@ -12,7 +12,7 @@ from sqlalchemy import select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import ensure_dirs, get_settings
-from .database import get_session_factory, init_db
+from .database import ensure_schema, get_session_factory, init_db
 from .models import Setting, User
 from .routers import ai as ai_router
 from .routers import audit as audit_router
@@ -39,6 +39,9 @@ async def lifespan(_app: FastAPI):
     settings = get_settings()
     ensure_dirs(settings)
     init_db()
+    added_cols = ensure_schema()
+    if added_cols:
+        log.info("Schema upgraded, added columns: %s", ", ".join(added_cols))
     db = get_session_factory()()
     try:
         for key, value in DEFAULTS.items():

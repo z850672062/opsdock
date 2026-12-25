@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+import json
+
+from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
-from sqlalchemy import delete, select, update as sa_update
+from sqlalchemy import delete, or_, select, update as sa_update
 from sqlalchemy.orm import Session
 
 from ..audit import log_audit
@@ -28,6 +30,7 @@ from ..schemas import (
     AiConversationIn,
     AiConversationOut,
     AiConversationUpdate,
+    AiForkIn,
     AiMessageOut,
     AiProviderIn,
     AiProviderOut,
@@ -146,8 +149,14 @@ def test_provider(provider_id: int, db: Session = Depends(get_db)) -> AiProvider
 # ---------------------------------------------------------------- conversations
 
 @router.get("/conversations", response_model=list[AiConversationOut])
-def list_conversations(db: Session = Depends(get_db)) -> list[AiConversation]:
-    return list(db.scalars(select(AiConversation).order_by(AiConversation.updated_at.desc(), AiConversation.id.desc())).all())
+def list_conversations(q: str | None = None, db: Session = Depends(get_db)) -> list[AiConversation]:
+    stmt = select(AiConversation).order_by(AiConversation.updated_at.desc(), AiConversation.id.desc())
+    text = (q or "").strip()
+    if text:
+        like = f"%{text}%"
+        msg_conv_ids = select(AiMessage.conversation_id).where(AiMessage.content.like(like))
+        stmt = stmt.where(or_(AiConversation.title.like(like), AiConversation.id.in_(msg_conv_ids)))
+    return list(db.scalars(stmt).all())
 
 
 @router.post("/conversations", response_model=AiConversationOut, status_code=201)
@@ -170,13 +179,17 @@ def get_conversation(conversation_id: int, db: Session = Depends(get_db)) -> AiC
     conv = db.get(AiConversation, conversation_id)
     if conv is None:
         api_error(404, "CONVERSATION_NOT_FOUND", "会话不存在")
-    msgs = db.scalars(select(AiMessage).where(AiMessage.conversation_id == conversation_id).order_by(AiMessage.id)).all()
+    msgs = list(db.scalars(select(AiMessage).where(AiMessage.conversation_id == conversation_id).order_by(AiMessage.id)).all())
+    # 上下文摘要（summary）始终排在最前，其余消息按 id 先后
+    msgs.sort(key=lambda m: (0 if m.role == "summary" else 1, m.id))
     acts = db.scalars(
         select(AiPendingAction).where(AiPendingAction.conversation_id == conversation_id, AiPendingAction.status == "pending").order_by(AiPendingAction.id)
     ).all()
     out = AiConversationDetailOut.model_validate(conv)
     out.messages = [AiMessageOut.model_validate(m) for m in msgs]
     out.pending_actions = [AiActionOut.model_validate(a) for a in acts]
+    out.context_tokens = ai_engine.context_tokens_estimate(out.messages)
+    out.total_tokens = sum(int((m.usage or {}).get("total_tokens") or 0) for m in msgs)
     return out
 
 
@@ -233,7 +246,126 @@ def chat(conversation_id: int, payload: AiChatIn, db: Session = Depends(get_db),
     if not ai_engine.try_acquire(conversation_id):
         api_error(409, "CONVERSATION_BUSY", "当前会话正在处理中，请稍候")
     ctx = {"user_id": user.id, "username": user.username or user.display_name}
-    return StreamingResponse(ai_engine.chat_stream(conversation_id, content, ctx), media_type="text/event-stream", headers=SSE_HEADERS)
+    return StreamingResponse(
+        ai_engine.chat_stream(conversation_id, content, ctx, refs=payload.refs),
+        media_type="text/event-stream", headers=SSE_HEADERS,
+    )
+
+
+@router.post("/conversations/{conversation_id}/fork", response_model=AiConversationOut, status_code=201)
+def fork_conversation(
+    conversation_id: int, payload: AiForkIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> AiConversation:
+    conv = db.get(AiConversation, conversation_id)
+    if conv is None:
+        api_error(404, "CONVERSATION_NOT_FOUND", "会话不存在")
+    stmt = select(AiMessage).where(AiMessage.conversation_id == conversation_id).order_by(AiMessage.id)
+    if payload.up_to_message_id is not None:
+        stmt = stmt.where(AiMessage.id <= payload.up_to_message_id)
+    src = list(db.scalars(stmt).all())
+    title = (payload.title or "").strip() or f"{conv.title}（分支）"
+    new_conv = AiConversation(title=title[:128], provider_id=conv.provider_id, model=conv.model)
+    db.add(new_conv)
+    db.flush()
+    for m in src:
+        db.add(AiMessage(
+            conversation_id=new_conv.id, role=m.role, content=m.content, tool_calls=m.tool_calls,
+            tool_call_id=m.tool_call_id, refs=m.refs, usage=m.usage,
+        ))
+    log_audit(db, user=user, action="ai.conversation.fork", resource_type="ai_conversation", resource_id=new_conv.id,
+              summary=f"从会话 #{conv.id} 分支创建「{new_conv.title}」（{len(src)} 条消息）")
+    db.commit()
+    db.refresh(new_conv)
+    return new_conv
+
+
+@router.post("/conversations/{conversation_id}/regenerate")
+def regenerate_conversation(
+    conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> StreamingResponse:
+    conv = db.get(AiConversation, conversation_id)
+    if conv is None:
+        api_error(404, "CONVERSATION_NOT_FOUND", "会话不存在")
+    has_user = db.scalar(select(AiMessage.id).where(
+        AiMessage.conversation_id == conversation_id, AiMessage.role == "user"
+    ).limit(1))
+    if has_user is None:
+        api_error(400, "NO_USER_MESSAGE", "没有可重新生成的对话内容")
+    if not ai_engine.try_acquire(conversation_id):
+        api_error(409, "CONVERSATION_BUSY", "当前会话正在处理中，请稍候")
+    ctx = {"user_id": user.id, "username": user.username or user.display_name}
+    return StreamingResponse(
+        ai_engine.regenerate_stream(conversation_id, ctx), media_type="text/event-stream", headers=SSE_HEADERS,
+    )
+
+
+@router.post("/conversations/{conversation_id}/compact", response_model=AiConversationDetailOut)
+def compact_conversation_endpoint(
+    conversation_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> AiConversationDetailOut:
+    conv = db.get(AiConversation, conversation_id)
+    if conv is None:
+        api_error(404, "CONVERSATION_NOT_FOUND", "会话不存在")
+    if not ai_engine.try_acquire(conversation_id):
+        api_error(409, "CONVERSATION_BUSY", "当前会话正在处理中，请稍候")
+    try:
+        ai_engine.compact_conversation(db, conv)
+    except ai_engine.AiError as exc:
+        api_error(400, "COMPACT_FAILED", str(exc))
+    finally:
+        ai_engine.release(conversation_id)
+    log_audit(db, user=user, action="ai.conversation.compact", resource_type="ai_conversation", resource_id=conv.id,
+              summary=f"压缩会话「{conv.title}」上下文")
+    db.commit()
+    return get_conversation(conversation_id, db)
+
+
+@router.get("/conversations/{conversation_id}/export")
+def export_conversation(conversation_id: int, format: str = "md", db: Session = Depends(get_db)) -> Response:
+    conv = db.get(AiConversation, conversation_id)
+    if conv is None:
+        api_error(404, "CONVERSATION_NOT_FOUND", "会话不存在")
+    msgs = list(db.scalars(select(AiMessage).where(AiMessage.conversation_id == conversation_id).order_by(AiMessage.id)).all())
+    msgs.sort(key=lambda m: (0 if m.role == "summary" else 1, m.id))
+    if format == "json":
+        payload = {
+            "title": conv.title,
+            "exported_at": utcnow().isoformat(),
+            "messages": [
+                {
+                    "role": m.role, "content": m.content, "refs": m.refs, "tool_calls": m.tool_calls,
+                    "tool_call_id": m.tool_call_id, "usage": m.usage,
+                    "created_at": m.created_at.isoformat() if m.created_at else None,
+                }
+                for m in msgs
+            ],
+        }
+        return Response(
+            content=json.dumps(payload, ensure_ascii=False, indent=2, default=str), media_type="application/json",
+            headers={"Content-Disposition": f"attachment; filename=opsdock-conversation-{conv.id}.json"},
+        )
+    lines = [f"# {conv.title}", "", f"- 会话 ID：{conv.id}", f"- 模型：{conv.model or '-'}",
+             f"- 导出时间：{utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC", ""]
+    for m in msgs:
+        if m.role == "user":
+            ref_txt = ""
+            if m.refs:
+                ref_txt = "\n\n> 引用会话：" + "、".join(f"#{r.get('id')} {r.get('title')}" for r in m.refs)
+            lines += ["## 用户", "", (m.content or "").strip() + ref_txt, ""]
+        elif m.role == "assistant":
+            if (m.content or "").strip():
+                lines += ["## 助手", "", m.content.strip(), ""]
+            if m.tool_calls:
+                names = "、".join(str(tc.get("name")) for tc in m.tool_calls)
+                lines += [f"> 调用工具：{names}", ""]
+        elif m.role == "tool":
+            lines += ["<details><summary>工具结果</summary>", "", "```json", (m.content or "")[:4000], "```", "", "</details>", ""]
+        elif m.role == "summary":
+            lines += ["## 历史摘要", "", (m.content or "").strip(), ""]
+    return Response(
+        content="\n".join(lines), media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename=opsdock-conversation-{conv.id}.md"},
+    )
 
 
 def _prepare_action(action_id: int, db: Session) -> AiPendingAction:

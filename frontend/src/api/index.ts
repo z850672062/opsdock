@@ -503,6 +503,8 @@ export interface AiMessageItem {
   content: string;
   tool_calls: any[] | null;
   tool_call_id: string | null;
+  refs?: { id: number; title: string }[] | null;
+  usage?: Record<string, any> | null;
   created_at: string;
 }
 
@@ -525,6 +527,8 @@ export interface AiActionItem {
 export interface AiConversationDetail extends AiConversationItem {
   messages: AiMessageItem[];
   pending_actions: AiActionItem[];
+  context_tokens: number;
+  total_tokens: number;
 }
 
 export interface AiCommandResult {
@@ -544,12 +548,17 @@ export const aiApi = {
   testProvider: (id: number) => api<AiProviderTest>(`/ai/providers/${id}/test`, { method: 'POST', body: {} }),
   testProviderPayload: (payload: { base_url: string; api_key?: string; provider_id?: number | null }) =>
     api<AiProviderTest>('/ai/providers/test', { body: payload }),
-  conversations: () => api<AiConversationItem[]>('/ai/conversations'),
+  conversations: (q?: string) => api<AiConversationItem[]>('/ai/conversations' + (q ? `?q=${encodeURIComponent(q)}` : '')),
   createConversation: (payload: { title?: string } = {}) => api<AiConversationItem>('/ai/conversations', { body: payload }),
   conversation: (id: number) => api<AiConversationDetail>(`/ai/conversations/${id}`),
   updateConversation: (id: number, payload: Record<string, unknown>) =>
     api<AiConversationItem>(`/ai/conversations/${id}`, { method: 'PATCH', body: payload }),
   removeConversation: (id: number) => api<{ ok: boolean }>(`/ai/conversations/${id}`, { method: 'DELETE' }),
+  forkConversation: (id: number, payload: { up_to_message_id?: number | null; title?: string }) =>
+    api<AiConversationItem>(`/ai/conversations/${id}/fork`, { body: payload }),
+  compactConversation: (id: number) => api<AiConversationDetail>(`/ai/conversations/${id}/compact`, { method: 'POST', body: {} }),
+  exportUrl: (id: number, format: 'md' | 'json' = 'md') =>
+    `/api/v1/ai/conversations/${id}/export${format === 'json' ? '?format=json' : ''}`,
   commandGenerate: (payload: Record<string, unknown>) =>
     api<AiCommandResult>('/ai/command-generate', { body: payload }),
 };

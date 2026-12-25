@@ -41,3 +41,25 @@ def test_migrate_sqlite_to_sqlite_copy(tmp_path):
         migrate_database(src, tgt)
     counts2 = migrate_database(src, tgt, replace=True)
     assert counts2["links"] == 1
+
+
+def test_ensure_schema_adds_missing_nullable_columns(tmp_path):
+    from sqlalchemy import inspect, text
+
+    from app.database import ensure_schema
+
+    eng = create_engine(f"sqlite:///{(tmp_path / 'old.db').as_posix()}")
+    with eng.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE ai_messages (id INTEGER PRIMARY KEY, conversation_id INTEGER, role VARCHAR(16), "
+            "content TEXT, tool_calls JSON, tool_call_id VARCHAR(80), created_at DATETIME)"
+        ))
+        conn.execute(text(
+            "INSERT INTO ai_messages (conversation_id, role, content, created_at) "
+            "VALUES (1, 'user', 'hi', '2026-01-01 00:00:00')"
+        ))
+    added = ensure_schema(eng)
+    assert "ai_messages.refs" in added and "ai_messages.usage" in added
+    cols = {c["name"] for c in inspect(eng).get_columns("ai_messages")}
+    assert {"refs", "usage"} <= cols
+    assert ensure_schema(eng) == []

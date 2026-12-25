@@ -255,6 +255,8 @@ class AiMessage(Base):
     content: Mapped[str] = mapped_column(Text, default="")
     tool_calls: Mapped[list | None] = mapped_column(JSON, nullable=True)
     tool_call_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    refs: Mapped[list | None] = mapped_column(JSON, nullable=True)  # 引用的其他会话快照 [{id,title}]
+    usage: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # token 用量 {prompt_tokens,completion_tokens,total_tokens,estimated}
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 

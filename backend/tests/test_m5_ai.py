@@ -331,3 +331,118 @@ def test_favicon_endpoint_returns_204_when_unavailable():
         # second call is served from the negative cache immediately
         r2 = c.get("/api/v1/links/favicon", params={"url": f"http://127.0.0.1:{port}/"})
         assert r2.status_code == 204
+
+
+def test_conversation_fork_search_and_export(fake):
+    srv, state = fake
+    port = srv.server_address[1]
+    with _client() as c:
+        _ensure_fake_provider(c, port)
+        conv = c.post("/api/v1/ai/conversations", json={"title": "交换机巡检讨论"}).json()
+        cid = conv["id"]
+        state.queue.append(_content_stream("第一轮回答"))
+        r = c.post(f"/api/v1/ai/conversations/{cid}/chat", json={"content": "检查核心交换机状态"})
+        assert r.status_code == 200
+        detail = c.get(f"/api/v1/ai/conversations/{cid}").json()
+        assert detail["context_tokens"] > 0
+        msgs = detail["messages"]
+        assert [m["role"] for m in msgs] == ["user", "assistant"]
+        assert msgs[1]["usage"] and msgs[1]["usage"]["total_tokens"] > 0
+        # fork up to assistant message
+        forked = c.post(f"/api/v1/ai/conversations/{cid}/fork", json={"up_to_message_id": msgs[-1]["id"]}).json()
+        assert forked["id"] != cid and forked["title"].endswith("（分支）")
+        fdetail = c.get(f"/api/v1/ai/conversations/{forked['id']}").json()
+        assert [m["role"] for m in fdetail["messages"]] == ["user", "assistant"]
+        # fork before first message -> empty conversation
+        empty_fork = c.post(f"/api/v1/ai/conversations/{cid}/fork", json={"up_to_message_id": msgs[0]["id"] - 1}).json()
+        assert c.get(f"/api/v1/ai/conversations/{empty_fork['id']}").json()["messages"] == []
+        # search by title and by message content
+        hits = c.get("/api/v1/ai/conversations", params={"q": "核心交换机"}).json()
+        assert any(x["id"] == cid for x in hits)
+        hits2 = c.get("/api/v1/ai/conversations", params={"q": "交换机巡检讨论"}).json()
+        assert any(x["id"] == cid for x in hits2)
+        assert all(x["id"] != cid for x in c.get("/api/v1/ai/conversations", params={"q": "绝不存在关键字xyz"}).json())
+        # export markdown / json
+        md = c.get(f"/api/v1/ai/conversations/{cid}/export")
+        assert md.status_code == 200 and "attachment" in md.headers.get("content-disposition", "")
+        assert "交换机巡检讨论" in md.text and "第一轮回答" in md.text and "## 用户" in md.text
+        js = c.get(f"/api/v1/ai/conversations/{cid}/export", params={"format": "json"}).json()
+        assert js["title"] == "交换机巡检讨论" and len(js["messages"]) == 2
+        for x in (cid, forked["id"], empty_fork["id"]):
+            c.delete(f"/api/v1/ai/conversations/{x}")
+
+
+def test_chat_with_referenced_conversation(fake):
+    srv, state = fake
+    port = srv.server_address[1]
+    with _client() as c:
+        _ensure_fake_provider(c, port)
+        conv_a = c.post("/api/v1/ai/conversations", json={"title": "网络拓扑排查"}).json()
+        state.queue.append(_content_stream("A 的结论：核心交换机端口 Gi0/1 异常"))
+        c.post(f"/api/v1/ai/conversations/{conv_a['id']}/chat", json={"content": "帮我查核心交换机"})
+        conv_b = c.post("/api/v1/ai/conversations", json={}).json()
+        state.queue.append(_content_stream("已结合引用会话给出结论"))
+        r = c.post(
+            f"/api/v1/ai/conversations/{conv_b['id']}/chat",
+            json={"content": "结合 # 会话继续分析", "refs": [conv_a["id"], conv_b["id"]]},
+        )
+        assert r.status_code == 200
+        req = state.requests[-1]
+        sys_msgs = [m for m in req["messages"] if m["role"] == "system"]
+        assert any("网络拓扑排查" in m["content"] and "Gi0/1 异常" in m["content"] for m in sys_msgs)
+        detail = c.get(f"/api/v1/ai/conversations/{conv_b['id']}").json()
+        user_msg = detail["messages"][0]
+        assert user_msg["refs"] == [{"id": conv_a["id"], "title": "网络拓扑排查"}]
+        md = c.get(f"/api/v1/ai/conversations/{conv_b['id']}/export").text
+        assert "引用会话" in md and "网络拓扑排查" in md
+        c.delete(f"/api/v1/ai/conversations/{conv_a['id']}")
+        c.delete(f"/api/v1/ai/conversations/{conv_b['id']}")
+
+
+def test_regenerate_and_compact(fake):
+    srv, state = fake
+    port = srv.server_address[1]
+    with _client() as c:
+        _ensure_fake_provider(c, port)
+        conv = c.post("/api/v1/ai/conversations", json={}).json()
+        cid = conv["id"]
+        for i in range(4):
+            state.queue.append(_content_stream(f"回答{i}"))
+            r = c.post(f"/api/v1/ai/conversations/{cid}/chat", json={"content": f"问题{i}"})
+            assert r.status_code == 200
+        detail = c.get(f"/api/v1/ai/conversations/{cid}").json()
+        assert len(detail["messages"]) == 8
+
+        # regenerate: replaces the last assistant message
+        state.queue.append(_content_stream("重新生成的新回答"))
+        r = c.post(f"/api/v1/ai/conversations/{cid}/regenerate")
+        assert r.status_code == 200
+        names = [e[0] for e in _parse_sse(r.text)]
+        assert "reset" in names and "message" in names and "done" in names and "error" not in names
+        detail = c.get(f"/api/v1/ai/conversations/{cid}").json()
+        assert len(detail["messages"]) == 8
+        assert detail["messages"][-1]["content"] == "重新生成的新回答"
+
+        # compact: summarise older messages into a summary message
+        state.queue.append(("json", {"choices": [{"message": {"role": "assistant", "content": "- 历史要点摘要"}}]}))
+        r = c.post(f"/api/v1/ai/conversations/{cid}/compact")
+        assert r.status_code == 200, r.text
+        detail = r.json()
+        roles = [m["role"] for m in detail["messages"]]
+        assert roles[0] == "summary" and "summary" in roles and len(detail["messages"]) < 8
+
+        # next chat includes the summary as a system message
+        state.queue.append(_content_stream("基于摘要继续回答"))
+        r = c.post(f"/api/v1/ai/conversations/{cid}/chat", json={"content": "继续"})
+        assert r.status_code == 200
+        msgs = state.requests[-1]["messages"]
+        assert any(m["role"] == "system" and "此前对话摘要" in m["content"] for m in msgs)
+
+        # compact on a short conversation fails cleanly
+        short = c.post("/api/v1/ai/conversations", json={}).json()
+        state.queue.append(_content_stream("短回答"))
+        c.post(f"/api/v1/ai/conversations/{short['id']}/chat", json={"content": "短问题"})
+        r2 = c.post(f"/api/v1/ai/conversations/{short['id']}/compact")
+        assert r2.status_code == 400 and r2.json()["error"]["code"] == "COMPACT_FAILED"
+        c.delete(f"/api/v1/ai/conversations/{cid}")
+        c.delete(f"/api/v1/ai/conversations/{short['id']}")

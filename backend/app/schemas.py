@@ -865,6 +865,8 @@ class AiMessageOut(ORMModel):
     content: str
     tool_calls: list[dict[str, Any]] | None
     tool_call_id: str | None
+    refs: list[dict[str, Any]] | None = None
+    usage: dict[str, Any] | None = None
     created_at: datetime
 
 
@@ -887,10 +889,18 @@ class AiActionOut(ORMModel):
 class AiConversationDetailOut(AiConversationOut):
     messages: list[AiMessageOut] = Field(default_factory=list)
     pending_actions: list[AiActionOut] = Field(default_factory=list)
+    context_tokens: int = 0
+    total_tokens: int = 0
 
 
 class AiChatIn(BaseModel):
     content: str = Field(min_length=1, max_length=8000)
+    refs: list[int] = Field(default_factory=list, max_length=3)
+
+
+class AiForkIn(BaseModel):
+    up_to_message_id: int | None = None
+    title: str | None = Field(default=None, max_length=128)
 
 
 class AiCommandGenerateIn(BaseModel):
