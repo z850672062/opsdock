@@ -4,6 +4,7 @@ OpsDock 本地启动助手（Windows）
 - 托盘图标常驻，只监听 127.0.0.1 的本机 HTTP 端口（默认 18765）
 - 仅接受携带正确 X-OpsDock-Token 的 /launch 请求（令牌在 OpsDock「本地工具 → 本机助手」里复制）
 - 支持：启动 exe（可带参数 / 工作目录 / 管理员运行）、打开文件夹
+说明：HTTP 请求体按字节读取（Content-Length 是字节数），避免中文路径等 UTF-8 多字节字符导致读取超时。
 #>
 param(
     [int]$Port = 0,
@@ -45,7 +46,7 @@ if (-not $Token) {
 $serverScript = {
     param([int]$Port, [string]$Token)
 
-    $VERSION = '1.0.0'
+    $VERSION = '1.1.0'
 
     function Send-Response($stream, [int]$status, [string]$bodyJson) {
         $body = [System.Text.Encoding]::UTF8.GetBytes($bodyJson)
@@ -75,6 +76,13 @@ $serverScript = {
 
     function To-Json($obj) { return ($obj | ConvertTo-Json -Depth 5 -Compress) }
 
+    function Find-HeaderEnd([byte[]]$bytes) {
+        for ($i = 0; $i -le $bytes.Length - 4; $i++) {
+            if ($bytes[$i] -eq 13 -and $bytes[$i + 1] -eq 10 -and $bytes[$i + 2] -eq 13 -and $bytes[$i + 3] -eq 10) { return $i }
+        }
+        return -1
+    }
+
     $listener = $null
     try {
         $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
@@ -86,34 +94,54 @@ $serverScript = {
                 $client.ReceiveTimeout = 5000
                 $client.SendTimeout = 5000
                 $stream = $client.GetStream()
-                $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8, $false, 8192, $true)
-                $requestLine = $reader.ReadLine()
-                if ([string]::IsNullOrWhiteSpace($requestLine)) { $client.Close(); continue }
-                $parts = $requestLine.Split(' ')
+
+                # 1) 按字节读取请求头，直到 \r\n\r\n（不在 StreamReader 上混用字符/字节计数）
+                $raw = New-Object 'System.Collections.Generic.List[byte]'
+                $buf = New-Object byte[] 4096
+                $headEnd = -1
+                while ($headEnd -lt 0 -and $raw.Count -lt 65536) {
+                    $n = $stream.Read($buf, 0, $buf.Length)
+                    if ($n -le 0) { break }
+                    for ($i = 0; $i -lt $n; $i++) { $raw.Add($buf[$i]) }
+                    if ($raw.Count -ge 4) { $headEnd = Find-HeaderEnd ($raw.ToArray()) }
+                }
+                if ($headEnd -lt 0) { continue }
+
+                $arr = $raw.ToArray()
+                $headText = [System.Text.Encoding]::ASCII.GetString($arr, 0, $headEnd)
+                $headLines = $headText -split "`r`n"
+                if ($headLines.Length -eq 0) { continue }
+                $parts = $headLines[0].Split(' ')
                 $method = $parts[0].ToUpperInvariant()
                 $path = '/'
                 if ($parts.Length -gt 1) { $path = ($parts[1] -split '\?')[0] }
                 $headers = @{}
-                while ($true) {
-                    $line = $reader.ReadLine()
-                    if ($null -eq $line -or $line -eq '') { break }
-                    $idx = $line.IndexOf(':')
-                    if ($idx -gt 0) { $headers[$line.Substring(0, $idx).Trim().ToLowerInvariant()] = $line.Substring($idx + 1).Trim() }
+                for ($i = 1; $i -lt $headLines.Length; $i++) {
+                    $idx = $headLines[$i].IndexOf(':')
+                    if ($idx -gt 0) {
+                        $headers[$headLines[$i].Substring(0, $idx).Trim().ToLowerInvariant()] = $headLines[$i].Substring($idx + 1).Trim()
+                    }
+                }
+
+                # 2) 按 Content-Length（字节数）读完请求体；头部缓冲中可能已包含一部分 body
+                $contentLength = 0
+                if ($headers.ContainsKey('content-length')) {
+                    [void][int]::TryParse($headers['content-length'], [ref]$contentLength)
+                }
+                if ($contentLength -lt 0) { $contentLength = 0 }
+                if ($contentLength -gt 65536) { $contentLength = 65536 }
+                $bodyBytes = New-Object 'System.Collections.Generic.List[byte]'
+                $bodyStart = $headEnd + 4
+                for ($i = $bodyStart; $i -lt $arr.Length -and $bodyBytes.Count -lt $contentLength; $i++) { $bodyBytes.Add($arr[$i]) }
+                while ($bodyBytes.Count -lt $contentLength) {
+                    $want = [Math]::Min($buf.Length, $contentLength - $bodyBytes.Count)
+                    $n = $stream.Read($buf, 0, $want)
+                    if ($n -le 0) { break }
+                    for ($i = 0; $i -lt $n; $i++) { $bodyBytes.Add($buf[$i]) }
                 }
                 $bodyText = ''
-                if ($headers.ContainsKey('content-length')) {
-                    $n = 0
-                    if ([int]::TryParse($headers['content-length'], [ref]$n) -and $n -gt 0) {
-                        if ($n -gt 65536) { $n = 65536 }
-                        $buf = New-Object char[] $n
-                        $read = 0
-                        while ($read -lt $n) {
-                            $r = $reader.Read($buf, $read, $n - $read)
-                            if ($r -le 0) { break }
-                            $read += $r
-                        }
-                        if ($read -gt 0) { $bodyText = [string]::new($buf, 0, $read) }
-                    }
+                if ($bodyBytes.Count -gt 0) {
+                    $bodyText = [System.Text.Encoding]::UTF8.GetString($bodyBytes.ToArray())
                 }
 
                 if ($method -eq 'OPTIONS') {
