@@ -19,6 +19,7 @@ from .routers import audit as audit_router
 from .routers import auth as auth_router
 from .routers import commands as commands_router
 from .routers import inspection as inspection_router
+from .routers import launchpad as launchpad_router
 from .routers import links as links_router
 from .routers import settings as settings_router
 from .routers import system as system_router
@@ -60,6 +61,10 @@ async def lifespan(_app: FastAPI):
         db.commit()
         if seeded:
             log.info("Seeded %d built-in command templates", seeded)
+        from .routers.launchpad import seed_local_tools
+        seeded_tools = seed_local_tools(db)
+        if seeded_tools:
+            log.info("Seeded %d example local tools for launchpad", seeded_tools)
     finally:
         db.close()
     from .services.scheduler import start_scheduler, stop_scheduler
@@ -108,6 +113,7 @@ app.include_router(auth_router.router, prefix=API_PREFIX)
 app.include_router(ai_router.router, prefix=API_PREFIX)
 app.include_router(commands_router.router, prefix=API_PREFIX)
 app.include_router(links_router.router, prefix=API_PREFIX)
+app.include_router(launchpad_router.router, prefix=API_PREFIX)
 app.include_router(inspection_router.router, prefix=API_PREFIX)
 app.include_router(tools_router.router, prefix=API_PREFIX)
 app.include_router(settings_router.router, prefix=API_PREFIX)

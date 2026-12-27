@@ -917,3 +917,86 @@ class AiCommandGenerateOut(BaseModel):
     provider_name: str
     model: str
     history_id: int
+
+
+# ---------- 本地工具快速启动（Launchpad / 本机启动助手） ----------
+
+class LocalToolIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    category: str = Field(default="常用软件", max_length=64)
+    icon: str = Field(default="🧰", max_length=16)
+    description: str = Field(default="", max_length=256)
+    target_type: Literal["exe", "folder", "url"] = "exe"
+    path: str = Field(default="", max_length=1024)
+    args: str = Field(default="", max_length=512)
+    workdir: str = Field(default="", max_length=512)
+    run_as_admin: bool = False
+    pinned: bool = False
+    enabled: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def _v_tool_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("名称不能为空")
+        return v
+
+    @field_validator("category")
+    @classmethod
+    def _v_tool_category(cls, v: str) -> str:
+        v = v.strip()
+        return v[:64] if v else "常用软件"
+
+    @field_validator("icon")
+    @classmethod
+    def _v_tool_icon(cls, v: str) -> str:
+        v = (v or "").strip()
+        return v[:16] if v else "🧰"
+
+
+class LocalToolUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    category: str | None = Field(default=None, max_length=64)
+    icon: str | None = Field(default=None, max_length=16)
+    description: str | None = Field(default=None, max_length=256)
+    target_type: Literal["exe", "folder", "url"] | None = None
+    path: str | None = Field(default=None, max_length=1024)
+    args: str | None = Field(default=None, max_length=512)
+    workdir: str | None = Field(default=None, max_length=512)
+    run_as_admin: bool | None = None
+    pinned: bool | None = None
+    enabled: bool | None = None
+
+
+class LocalToolOut(ORMModel):
+    id: int
+    name: str
+    category: str
+    icon: str
+    description: str
+    target_type: str
+    path: str
+    args: str
+    workdir: str
+    run_as_admin: bool
+    pinned: bool
+    enabled: bool
+    sort_order: int
+    launch_count: int
+    last_launched_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class LaunchReportIn(BaseModel):
+    ok: bool = True
+    message: str = Field(default="", max_length=512)
+
+
+class AgentConfigOut(BaseModel):
+    token: str
+    port: int
+    helper_base: str
+    download_url: str
+    platform: str = "windows"

@@ -467,6 +467,50 @@ export const inspectionApi = {
   removeSchedule: (id: number) => api<{ ok: boolean }>(`/inspection/schedules/${id}`, { method: 'DELETE' }),
 };
 
+// ---------- 本地工具快速启动 (Launchpad) ----------
+
+export interface LocalToolItem {
+  id: number;
+  name: string;
+  category: string;
+  icon: string;
+  description: string;
+  target_type: 'exe' | 'folder' | 'url';
+  path: string;
+  args: string;
+  workdir: string;
+  run_as_admin: boolean;
+  pinned: boolean;
+  enabled: boolean;
+  sort_order: number;
+  launch_count: number;
+  last_launched_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LauncherAgentConfig {
+  token: string;
+  port: number;
+  helper_base: string;
+  download_url: string;
+  platform: string;
+}
+
+export const launchpadApi = {
+  tools: () => api<LocalToolItem[]>('/launchpad/tools'),
+  create: (payload: Record<string, unknown>) => api<LocalToolItem>('/launchpad/tools', { body: payload }),
+  update: (id: number, payload: Record<string, unknown>) =>
+    api<LocalToolItem>(`/launchpad/tools/${id}`, { method: 'PATCH', body: payload }),
+  remove: (id: number) => api<{ ok: boolean }>(`/launchpad/tools/${id}`, { method: 'DELETE' }),
+  reportLaunched: (id: number, payload: { ok: boolean; message?: string }) =>
+    api<{ ok: boolean; launch_count: number }>(`/launchpad/tools/${id}/launched`, { body: payload }),
+  seedPresets: () => api<{ ok: boolean; added: number }>('/launchpad/tools/seed-presets', { body: {} }),
+  agentConfig: () => api<LauncherAgentConfig>('/launchpad/agent-config'),
+  rotateAgentToken: () => api<LauncherAgentConfig>('/launchpad/agent-config/rotate', { body: {} }),
+  agentDownloadUrl: '/api/v1/launchpad/agent/download',
+};
+
 // ---------- AI assistant ----------
 
 export interface AiProviderItem {

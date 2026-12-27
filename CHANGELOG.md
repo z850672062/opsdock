@@ -2,6 +2,20 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.0] - 2026-12-27
+
+### 新增：本地工具快速启动（`/launchpad` + `Ctrl+K`）
+
+- **本地工具卡片墙**：按分类展示常用软件（首次启动内置示例：CrystalDiskInfo、CrystalDiskMark、AIDA64 Extreme、Wireshark），一键在**当前电脑**启动；支持搜索、分类筛选、置顶、停用、启动次数 / 最近启动时间
+- **网页维护工具清单**：新增 / 编辑 / 删除；字段含名称、分类、Emoji 图标、类型（程序 exe / 文件夹 / 网页链接）、路径（支持 `%ProgramFiles%` 等环境变量）、启动参数、工作目录、管理员运行（UAC）、说明、置顶、启用；空状态可「添加常用示例」
+- **本机启动助手**（`launcher/`，Windows PowerShell 绿色脚本，无第三方依赖）：托盘图标常驻，只监听 `127.0.0.1:18765`，每次启动请求校验 `X-OpsDock-Token`；`/ping` 供网页检测在线；自动设置登录自启（启动文件夹快捷方式 + 隐藏启动 VBS）；`install-launcher.ps1` / `uninstall-launcher.ps1` 一键安装卸载；支持管理员运行（Start-Process -Verb RunAs）
+- **本机助手设置弹窗**：在线检测、下载 zip（`GET /launchpad/agent/download`）、复制令牌、复制安装命令、重置令牌（旧令牌立即失效）
+- **Ctrl+K 全局快速启动**：任意页面 Ctrl+K / 点击顶栏「搜索」弹出搜索框，同时搜索本地工具与导航台链接；↑↓ 选择、Enter 启动 / 打开、Esc 关闭；未安装助手时自动跳转到本机助手设置
+- **审计与统计**：每次启动 / 失败写审计（`launchpad.launch`）；`POST /launchpad/tools/{id}/launched` 统计启动次数与最近启动时间
+- **网页链接类型**工具无需助手，直接新标签打开
+- 后端新增 `local_tools` 表（create_all 自动建表）与 `/api/v1/launchpad/*` 接口；新增 `tests/test_launchpad.py`，共 42 项测试通过
+- Dockerfile 打包 `launcher/` 目录；README / DEPLOYMENT 新增说明章节
+
 ## [1.2.0] - 2026-12-25
 
 ### 新增（AI 助手增强，借鉴 pi-web 的会话工作区思路）

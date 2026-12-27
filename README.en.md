@@ -5,13 +5,13 @@
 > Dock all your scattered ops platforms, tools and devices into one workbench.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/v1.2.0-brightgreen)
+![Status](https://img.shields.io/badge/v1.3.0-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 
 Repository: <https://github.com/z850672062/opsdock>
 
-OpsDock ("运维码头") is an **open-source, self-hosted, all-in-one operations workbench** for individuals and small teams. One interface for platform link navigation, handy tools, network topology maps, network device command generation, one-click inspection, and an AI assistant that operates the system through tool calls.
+OpsDock ("运维码头") is an **open-source, self-hosted, all-in-one operations workbench** for individuals and small teams. One interface for platform link navigation, handy tools, network topology maps, network device command generation, one-click inspection, an AI assistant that operates the system through tool calls, and a local-tool launcher with Ctrl+K quick launch.
 
 - Chinese UI (V1) · one-command Docker deployment · all data stays on your own machine · MIT licensed
 - Docs: [`docs/PRD.md`](docs/PRD.md) (PRD, Chinese), [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (deployment / backup & restore / reverse proxy / FAQ, Chinese), [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) (V1 acceptance checklist, Chinese)
@@ -26,6 +26,7 @@ OpsDock ("运维码头") is an **open-source, self-hosted, all-in-one operations
 | M4 One-click Inspection | URL / port / SSH / SNMP inspection, scheduled tasks, HTML & Excel reports | ✅ Done (v0.4.0; Webhook notifications and other P1 items later) |
 | M5 AI Assistant | OpenAI-compatible models, tool calling, write-operation confirmation + audit | ✅ Done (v0.5.0; MCP, AI inspection summary and other P1 items later) |
 | M6 Release Polish | Backup, acceptance checklist, deployment docs, v1.0.0 | ✅ Done (v1.0.0) |
+| Local tools / Quick launch | Local app cards, tool management, Windows launcher agent, Ctrl+K quick launch | ✅ Done (v1.3.0) |
 
 ## Quick Start (Docker)
 
@@ -171,6 +172,16 @@ npm run dev        # http://localhost:5173 , /api proxied to :8080
   - Context compaction: older messages are summarised by the model into a summary card, recent messages are kept
   - Token usage: per-reply token usage (provider `usage` when available, otherwise estimated); header shows context usage and message count
 
+## Local Tools & Quick Launch (`/launchpad`, `Ctrl+K`)
+
+- **Local tool card wall `/launchpad`**: tools grouped by category (seeded examples: CrystalDiskInfo, CrystalDiskMark, AIDA64 Extreme, Wireshark); one click launches the tool **on the computer you are using**; search, category filter, pin, disable, launch count and last-launched time
+- **Managed in the web UI**: name / category / emoji icon / type (executable, folder, URL) / path (supports `%ProgramFiles%` env vars) / arguments / working directory / run as administrator (UAC prompt) / description; "add presets" button
+- **Local launcher agent (Windows PowerShell, green script, no dependencies)**: browsers cannot run exe directly — the agent listens only on `127.0.0.1:18765`, validates a token on every request and launches only configured paths; tray icon, auto-start at logon, one-command uninstall; the UI provides a zip download, token copy, install command copy and token rotation
+- **One agent per teammate**: each person installs the agent on their own PC; clicking a card in the shared OpsDock opens the software on the clicker's own machine
+- **Ctrl+K quick launch**: press `Ctrl+K` on any page (or click "搜索" in the top bar) to search local tools and navigation links together — ↑↓ to select, Enter to launch/open, Esc to close
+- **URL-type tools need no agent**: they open directly in a new browser tab
+- **Audit**: every launch / failure is logged (`launchpad.launch` with tool, path, result)
+
 ## Tech Stack
 
 - Frontend: Vue 3 + TypeScript + Vite + Pinia + Vue Router + Naive UI
@@ -193,6 +204,7 @@ opsdock/
 ├── frontend/                # Vue 3 SPA
 │   └── src/{views,tools,components,layouts,stores,api,utils}
 ├── templates/commands/      # built-in command templates (YAML, one file per vendor)
+├── launcher/                # Windows local launcher agent (PowerShell scripts: install / tray agent / uninstall)
 ├── docs/PRD.md              # product requirements document (Chinese)
 ├── Dockerfile / docker-compose.yml
 ├── LICENSE (MIT) · THIRD_PARTY_NOTICES.md · CONTRIBUTING.md · SECURITY.md · CHANGELOG.md

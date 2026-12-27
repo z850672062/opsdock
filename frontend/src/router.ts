@@ -11,6 +11,7 @@ const router = createRouter({
       children: [
         { path: '', name: 'home', component: () => import('./views/HomeView.vue') },
         { path: 'tools', name: 'tools', component: () => import('./views/ToolsView.vue') },
+        { path: 'launchpad', name: 'launchpad', component: () => import('./views/LaunchpadView.vue') },
         { path: 'topology', name: 'topology', component: () => import('./views/TopologyListView.vue') },
         { path: 'topology/:id', name: 'topology-editor', component: () => import('./views/TopologyEditorView.vue') },
         { path: 'commands', name: 'commands', component: () => import('./views/CommandsView.vue') },

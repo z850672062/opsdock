@@ -5,13 +5,13 @@
 > 把散落的运维平台、工具和设备，停靠到一个工作台。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/v1.2.0-brightgreen)
+![Status](https://img.shields.io/badge/v1.3.0-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 
 仓库地址：<https://github.com/z850672062/opsdock>
 
-OpsDock 是一个面向个人与小型团队的**开源自托管运维统一工作台**：一个界面搞定平台入口导航、常用小工具、网络拓扑、设备命令生成、一键巡检，以及能通过工具调用操作系统的 AI 助手。
+OpsDock 是一个面向个人与小型团队的**开源自托管运维统一工作台**：一个界面搞定平台入口导航、常用小工具、网络拓扑、设备命令生成、一键巡检，能通过工具调用操作系统的 AI 助手，以及一键启动常用本地软件的「本地工具 / Ctrl+K 快速启动」。
 
 - 中文界面 · Docker 一键部署 · 数据全部保存在自己的机器上 · MIT 开源
 - 产品需求文档见 [`docs/PRD.md`](docs/PRD.md)；部署 / 备份恢复 / 反代 / FAQ 见 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)；V1 验收对照见 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)
@@ -26,6 +26,7 @@ OpsDock 是一个面向个人与小型团队的**开源自托管运维统一工�
 | M4 一键巡检 | URL / 端口 / SSH / SNMP 巡检、定时任务、HTML/Excel 报告 | ✅ 已完成（v0.4.0，Webhook 通知等 P1 项后续补） |
 | M5 AI 助手 | OpenAI 兼容模型、工具调用、写操作确认 + 审计 | ✅ 已完成（v0.5.0；MCP、巡检 AI 解读等 P1 项后续补） |
 | M6 收尾发布 | 备份、验收对照、部署文档、v1.0.0 | ✅ 已完成（v1.0.0） |
+| 本地工具 / 快速启动 | 本地软件卡片墙、工具管理、本机启动助手（Windows）、Ctrl+K 全局快速启动 | ✅ 已完成（v1.3.0） |
 
 ## 快速开始（Docker）
 
@@ -171,6 +172,16 @@ npm run dev        # http://localhost:5173 ，/api 代理到 8080
   - 压缩上下文：把较早消息交给模型归纳为一条「历史摘要」卡片，保留最近消息继续对话
   - token 用量：记录每次回答的 token 用量（优先模型返回的 usage，否则估算）；对话头部显示当前上下文占用与消息数
 
+## 本地工具与快速启动（`/launchpad`、`Ctrl+K`）
+
+- **本地工具卡片墙 `/launchpad`**：按分类分组展示常用软件（首次启动内置示例：CrystalDiskInfo、CrystalDiskMark、AIDA64 Extreme、Wireshark），点一下就在**当前这台电脑**上启动；支持搜索、分类筛选、置顶、停用、启动次数与最近启动时间
+- **工具管理（网页维护）**：名称 / 分类 / Emoji 图标 / 类型（程序 exe、文件夹、网页链接）/ 路径（支持 `%ProgramFiles%` 等环境变量）/ 启动参数 / 工作目录 / 管理员运行（每次弹 UAC）/ 说明；可随时「添加常用示例」
+- **本机启动助手（Windows PowerShell，绿色脚本，免安装依赖）**：浏览器不能直接运行 exe，助手让网页可以安全调用本机程序——只监听 `127.0.0.1:18765`、每次请求校验令牌、只启动配置里的路径；托盘图标常驻、自动设置登录自启、可一键卸载；`本地工具 → 本机助手设置` 提供 zip 下载、令牌复制、安装命令复制与令牌重置
+- **每位同事在自己电脑装一次**：团队成员各自的电脑装助手后，同一个 OpsDock 里点卡片，就在点击者自己的电脑上打开对应软件
+- **Ctrl+K 全局快速启动**：任意页面按 `Ctrl+K`（或点顶栏「搜索」）弹出搜索框，同时搜索本地工具和导航台链接，↑↓ 选择、Enter 启动 / 打开、Esc 关闭
+- **网页链接类型无需助手**：类型选「网页链接」的工具直接在浏览器新标签打开（比如在线子网计算器、内部小工具网页）
+- **审计**：每次启动 / 启动失败写入审计日志（`launchpad.launch`，含工具、路径、结果）
+
 ## 技术栈
 
 - 前端：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Naive UI
@@ -193,6 +204,7 @@ opsdock/
 ├── frontend/                # Vue 3 SPA
 │   └── src/{views,tools,components,layouts,stores,api,utils}
 ├── templates/commands/      # 内置命令模板（YAML，按厂商分文件）
+├── launcher/                # Windows 本机启动助手（PowerShell 脚本：安装 / 托盘助手 / 卸载）
 ├── docs/PRD.md              # 产品需求文档
 ├── Dockerfile / docker-compose.yml
 ├── LICENSE (MIT) · THIRD_PARTY_NOTICES.md · CONTRIBUTING.md · SECURITY.md · CHANGELOG.md

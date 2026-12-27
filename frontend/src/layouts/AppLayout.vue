@@ -12,6 +12,11 @@
         </router-link>
       </nav>
       <div class="top-actions">
+        <n-button quaternary size="small" class="ql-trigger" title="快速启动：搜索本地工具与链接（Ctrl + K）" @click="openQuickLaunch">
+          <template #icon><n-icon :component="SearchOutline" /></template>
+          <span class="ql-trigger-text">搜索</span>
+          <kbd class="ql-trigger-kbd">Ctrl K</kbd>
+        </n-button>
         <n-radio-group :value="app.netMode" size="small" @update:value="app.setNetMode">
           <n-radio-button value="internal">内网</n-radio-button>
           <n-radio-button value="external">外网</n-radio-button>
@@ -32,6 +37,7 @@
     <main class="main">
       <router-view />
     </main>
+    <QuickLaunchModal />
   </div>
 </template>
 
@@ -39,7 +45,8 @@
 import { computed, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useThemeVars } from 'naive-ui';
-import { MoonOutline, SunnyOutline } from '@vicons/ionicons5';
+import { MoonOutline, SearchOutline, SunnyOutline } from '@vicons/ionicons5';
+import QuickLaunchModal from '../components/QuickLaunchModal.vue';
 import { useAppStore, type ThemeMode } from '../stores/app';
 import { useAuthStore } from '../stores/auth';
 import { settingsApi } from '../api';
@@ -64,11 +71,16 @@ const cssVars = computed(() => ({
 const navItems = [
   { to: '/', label: '导航台' },
   { to: '/tools', label: '工具箱' },
+  { to: '/launchpad', label: '本地工具' },
   { to: '/topology', label: '拓扑' },
   { to: '/commands', label: '命令生成器' },
   { to: '/inspection', label: '一键巡检' },
   { to: '/ai', label: 'AI 助手' },
 ];
+
+function openQuickLaunch() {
+  window.dispatchEvent(new CustomEvent('opsdock:quick-launch'));
+}
 
 function isActive(to: string) {
   return to === '/' ? route.path === '/' : route.path.startsWith(to);
@@ -145,4 +157,8 @@ onUnmounted(() => {
   .brand-sub { display: none; }
   .nav { order: 3; width: 100%; flex: none; }
 }
+.ql-trigger { gap: 4px; }
+.ql-trigger-text { margin: 0 4px; }
+.ql-trigger-kbd { font-size: 10.5px; line-height: 1.4; padding: 0 5px; border: 1px solid var(--od-border); border-radius: 4px; opacity: .7; }
+@media (max-width: 720px) { .ql-trigger-text, .ql-trigger-kbd { display: none; } }
 </style>

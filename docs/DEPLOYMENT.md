@@ -259,7 +259,51 @@ opsdock.example.com {
 - 后端使用 SQLite（WAL 模式）+ 进程内 APScheduler，按单实例设计；支持 500+ 链接、200+ 命令模板、100+ 巡检目标。
 - 需要多实例 / 更大并发时，可设置 `DATABASE_URL` 使用 PostgreSQL，并自行把调度器拆到单实例运行。
 
-## 11. 相关文档
+## 11. 本地工具快速启动（本机启动助手）
+
+OpsDock 的「本地工具」页（`/launchpad`）和 `Ctrl+K` 快速启动可以一键打开常用软件（如 CrystalDiskInfo、CrystalDiskMark、AIDA64、Wireshark，或自己用 AI 写的程序）。浏览器出于安全限制不能直接运行 exe，所以 exe / 文件夹类工具需要在一个**本机启动助手**配合下运行。
+
+**工作原理**
+
+- 网页点击卡片（或 Ctrl+K 选中工具）→ 浏览器向 `http://127.0.0.1:18765/launch` 发请求（带 `X-OpsDock-Token` 令牌）→ 助手按 OpsDock 里配置的路径启动本机程序
+- 助手只监听 `127.0.0.1:18765`（仅本机可访问）；令牌由 OpsDock 生成（`本地工具 → 本机助手设置` 查看/复制/重置），重置后旧令牌立即失效
+- 每位运维同事在自己电脑上装一次助手；同一套工具清单共用，点卡片是在**点击者自己的电脑**上打开
+- 网页链接类型（`target_type=url`）的工具直接在浏览器新标签打开，不需要助手
+- 每次启动 / 失败都会写审计日志（`launchpad.launch`）
+
+**安装助手（每位同事的 Windows 电脑，约 1 分钟）**
+
+1. 打开 OpsDock →「本地工具」→ 右上角「本机助手设置」→ 点「下载启动助手（Windows）」得到 `opsdock-launcher.zip` 并解压
+2. 复制弹窗里的令牌；在解压目录空白处 Shift + 右键 →「在此处打开 PowerShell 窗口」，执行：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\install-launcher.ps1 -Token "粘贴你的令牌"
+   ```
+   （脚本会复制到 `%LOCALAPPDATA%\OpsDockLauncher`、写入配置、在「启动」文件夹创建快捷方式实现登录自启、并立即启动助手）
+3. 右下角托盘出现图标即成功；回网页点「重新检测」应显示「在线（v1.0.0，端口 18765）」
+4. 卸载：运行 `%LOCALAPPDATA%\OpsDockLauncher\uninstall-launcher.ps1`（或运行解压包里的 uninstall-launcher.ps1）
+
+**工具管理（网页里维护）**
+
+- 「本地工具」页 →「+ 新增工具」：名称、分类、Emoji 图标、类型（程序 / 文件夹 / 网页链接）、路径、启动参数、工作目录、管理员运行、置顶、启用、说明
+- 路径支持环境变量：`%ProgramFiles%\Wireshark\Wireshark.exe`、`%LOCALAPPDATA%\Programs\xxx\app.exe`；直接写文件名（如 `calc.exe`）会在 PATH 中查找
+- 勾选「以管理员身份运行」：每次启动都会弹 UAC 确认（Wireshark 抓包 / AIDA64 传感器等常需要）
+- 首次启动已内置 4 个示例（CrystalDiskInfo / CrystalDiskMark / AIDA64 Extreme / Wireshark），路径不符时直接编辑卡片即可；删掉后可点空状态里的「添加常用示例」找回
+- 某位同事的软件装在特殊位置：让他在网页上把该工具路径改成自己电脑的路径（会影响所有人），或另建一个同名工具给该路径
+
+**Ctrl+K 快速启动**
+
+- 任意页面按 `Ctrl + K`（或点顶栏「搜索」按钮）：同时搜索本地工具与导航台链接；↑↓ 选择，Enter 启动 / 打开，Esc 关闭
+- 选中工具但助手未运行时，会提示并自动跳到「本地工具 → 本机助手设置」
+
+**常见问题**
+
+- **点工具提示"本机启动助手未运行"**：托盘里没有图标 → 重新运行 `%LOCALAPPDATA%\OpsDockLauncher\start-hidden.vbs`；或 `127.0.0.1:18765` 被别的程序占用（换个占用程序再启动助手）
+- **提示令牌无效（401）**：在「本机助手设置」里复制当前令牌（或重置令牌后复制新令牌），重新运行 `install-launcher.ps1 -Token "新令牌"`
+- **提示找不到程序**：检查网页里配置的路径在该电脑上是否存在（环境变量会按该电脑展开）；让该同事在本机确认 exe 位置后修改路径
+- **点了没反应 / 窗口没弹出来**：有些工具启动慢；若配置了管理员运行，请确认 UAC 弹窗已点"是"
+- **杀毒软件拦截 PowerShell 脚本**：助手脚本只监听本机并启动白名单请求的程序，可将 `%LOCALAPPDATA%\OpsDockLauncher` 加入信任；也可先手动运行 `opsdock-launcher.ps1` 查看是否报错
+
+## 12. 相关文档
 
 - [README](../README.md) · [English README](../README.en.md)
 - [产品需求文档 PRD](PRD.md)

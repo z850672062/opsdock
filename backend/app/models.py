@@ -276,3 +276,25 @@ class AiPendingAction(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     decided_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class LocalTool(Base):
+    __tablename__ = "local_tools"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    category: Mapped[str] = mapped_column(String(64), default="常用软件")
+    icon: Mapped[str] = mapped_column(String(16), default="🧰")
+    description: Mapped[str] = mapped_column(String(256), default="")
+    target_type: Mapped[str] = mapped_column(String(16), default="exe")  # exe | folder | url
+    path: Mapped[str] = mapped_column(String(1024), default="")
+    args: Mapped[str] = mapped_column(String(512), default="")
+    workdir: Mapped[str] = mapped_column(String(512), default="")
+    run_as_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    launch_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_launched_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
