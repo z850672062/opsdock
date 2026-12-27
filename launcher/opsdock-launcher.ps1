@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 OpsDock 本地启动助手（Windows）
 - 托盘图标常驻，只监听 127.0.0.1 的本机 HTTP 端口（默认 18765）

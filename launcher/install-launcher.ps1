@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 安装 OpsDock 本地启动助手（Windows，绿色脚本，写入 %LOCALAPPDATA%\OpsDockLauncher 并设置登录自启）
 用法（在解压后的 launcher 目录打开 PowerShell）：
@@ -20,7 +20,7 @@ if (Test-Path -LiteralPath (Join-Path $srcDir 'uninstall-launcher.ps1')) {
     Copy-Item -LiteralPath (Join-Path $srcDir 'uninstall-launcher.ps1') -Destination (Join-Path $dst 'uninstall-launcher.ps1') -Force
 }
 
-$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $cfg = @{ port = $Port; token = $Token.Trim() } | ConvertTo-Json
 [System.IO.File]::WriteAllText((Join-Path $dst 'config.json'), $cfg, $utf8NoBom)
 
@@ -30,7 +30,8 @@ Set shell = CreateObject("WScript.Shell")
 shell.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""$launcherPath""", 0, False
 "@
 $vbsPath = Join-Path $dst 'start-hidden.vbs'
-[System.IO.File]::WriteAllText($vbsPath, $vbs, $utf8NoBom)
+# VBS 用 UTF-16 LE 带 BOM 写入，wscript 才能正确处理含中文的路径
+[System.IO.File]::WriteAllText($vbsPath, $vbs, [System.Text.Encoding]::Unicode)
 
 # 先结束旧的助手进程
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |

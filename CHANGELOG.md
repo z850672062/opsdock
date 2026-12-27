@@ -2,6 +2,14 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.1] - 2026-12-27
+
+### 修复
+
+- Windows 启动助手脚本（`launcher/*.ps1`）改为 **UTF-8 with BOM** 保存，修复 Windows PowerShell 5.1 把无 BOM 的 UTF-8 当 ANSI 读取导致中文乱码、解析报错（`意外的标记 wscript.exe` 等）的问题
+- `install-launcher.ps1` 生成的 `start-hidden.vbs` 改用 UTF-16 LE（带 BOM）写入，兼容含中文的用户名路径
+- 仅后端版本号升到 1.3.1（不改前端 `package.json`，避免无谓触发 `npm ci` 重新下载依赖）
+
 ## [1.3.0] - 2026-12-27
 
 ### 新增：本地工具快速启动（`/launchpad` + `Ctrl+K`）

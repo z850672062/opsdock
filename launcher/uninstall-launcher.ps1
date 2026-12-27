@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <# 卸载 OpsDock 本地启动助手 #>
 $ErrorActionPreference = 'SilentlyContinue'
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
