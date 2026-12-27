@@ -2,9 +2,10 @@
 <#
 OpsDock 本地启动助手（Windows）
 - 托盘图标常驻，只监听 127.0.0.1 的本机 HTTP 端口（默认 18765）
-- 仅接受携带正确 X-OpsDock-Token 的 /launch 请求（令牌在 OpsDock「本地工具 → 本机助手」里复制）
-- 支持：启动 exe（可带参数 / 工作目录 / 管理员运行）、打开文件夹
-说明：HTTP 请求体按字节读取（Content-Length 是字节数），避免中文路径等 UTF-8 多字节字符导致读取超时。
+- 仅接受携带正确 X-OpsDock-Token 的 /launch、/pick 请求
+- /launch：启动 exe（可带参数 / 工作目录 / 管理员运行）、打开文件夹
+- /pick：用独立的 STA 进程（pick-dialog.ps1）弹出 Windows 原生文件 / 文件夹选择框
+- 后台 HTTP 服务在 Job 里运行，托盘侧每 5 秒检查一次，Job 异常退出会自动重启
 #>
 param(
     [int]$Port = 0,
@@ -14,10 +15,19 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $script:scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$script:baseDir = Join-Path $env:LOCALAPPDATA 'OpsDockLauncher'
+$script:logFile = Join-Path $script:baseDir 'launcher.log'
+
+function Write-Log([string]$msg) {
+    try {
+        if (-not (Test-Path -LiteralPath $script:baseDir)) { New-Item -ItemType Directory -Force -Path $script:baseDir | Out-Null }
+        Add-Content -LiteralPath $script:logFile -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' + $msg) -Encoding UTF8
+    } catch { }
+}
 
 if (-not $ConfigPath) {
     $candidates = @(
-        (Join-Path $env:LOCALAPPDATA 'OpsDockLauncher\config.json'),
+        (Join-Path $script:baseDir 'config.json'),
         (Join-Path $script:scriptDir 'config.json')
     )
     foreach ($c in $candidates) {
@@ -33,6 +43,12 @@ if ($ConfigPath -and (Test-Path -LiteralPath $ConfigPath)) {
 }
 if (-not $Port) { $Port = 18765 }
 
+$pickerScript = ''
+foreach ($c in @((Join-Path $script:baseDir 'pick-dialog.ps1'), (Join-Path $script:scriptDir 'pick-dialog.ps1'))) {
+    if (Test-Path -LiteralPath $c) { $pickerScript = $c; break }
+}
+if (-not $pickerScript) { $pickerScript = Join-Path $script:scriptDir 'pick-dialog.ps1' }
+
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
@@ -44,9 +60,9 @@ if (-not $Token) {
 }
 
 $serverScript = {
-    param([int]$Port, [string]$Token)
+    param([int]$Port, [string]$Token, [string]$PickerScript)
 
-    $VERSION = '1.2.0'
+    $VERSION = '1.3.0'
 
     function Send-Response($stream, [int]$status, [string]$bodyJson) {
         $body = [System.Text.Encoding]::UTF8.GetBytes($bodyJson)
@@ -76,56 +92,17 @@ $serverScript = {
 
     function To-Json($obj) { return ($obj | ConvertTo-Json -Depth 5 -Compress) }
 
-    Add-Type -AssemblyName System.Windows.Forms | Out-Null
-    Add-Type -AssemblyName System.Drawing | Out-Null
-
-    function Show-PickDialog([string]$kind, [string]$title, [string]$initialDir) {
-        $owner = New-Object System.Windows.Forms.Form
-        $owner.TopMost = $true
-        $owner.ShowInTaskbar = $false
-        $owner.FormBorderStyle = 'None'
-        $owner.StartPosition = 'Manual'
-        $owner.Location = New-Object System.Drawing.Point(-2000, -2000)
-        $owner.Size = New-Object System.Drawing.Size(1, 1)
-        $owner.Show()
-        try {
-            if ($kind -eq 'folder') {
-                $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-                $dlg.Description = if ($title) { $title } else { '选择文件夹' }
-                if ($initialDir -and (Test-Path -LiteralPath $initialDir -PathType Container)) { $dlg.SelectedPath = $initialDir }
-                $res = $dlg.ShowDialog($owner)
-                if ($res -eq [System.Windows.Forms.DialogResult]::OK) { return [string]$dlg.SelectedPath }
-                return $null
-            } else {
-                $dlg = New-Object System.Windows.Forms.OpenFileDialog
-                $dlg.Title = if ($title) { $title } else { '选择程序（exe）' }
-                $dlg.Filter = '程序 (*.exe)|*.exe|所有文件 (*.*)|*.*'
-                $dlg.CheckFileExists = $true
-                if ($initialDir) {
-                    if (Test-Path -LiteralPath $initialDir -PathType Container) {
-                        $dlg.InitialDirectory = $initialDir
-                    } elseif (Test-Path -LiteralPath $initialDir -PathType Leaf) {
-                        $dlg.InitialDirectory = Split-Path -Parent $initialDir
-                        $dlg.FileName = Split-Path -Leaf $initialDir
-                    } else {
-                        $parent = Split-Path -Parent $initialDir
-                        if ($parent -and (Test-Path -LiteralPath $parent -PathType Container)) { $dlg.InitialDirectory = $parent }
-                    }
-                }
-                $res = $dlg.ShowDialog($owner)
-                if ($res -eq [System.Windows.Forms.DialogResult]::OK) { return [string]$dlg.FileName }
-                return $null
-            }
-        } finally {
-            try { $owner.Close(); $owner.Dispose() } catch { }
-        }
-    }
-
     function Find-HeaderEnd([byte[]]$bytes) {
         for ($i = 0; $i -le $bytes.Length - 4; $i++) {
             if ($bytes[$i] -eq 13 -and $bytes[$i + 1] -eq 10 -and $bytes[$i + 2] -eq 13 -and $bytes[$i + 3] -eq 10) { return $i }
         }
         return -1
+    }
+
+    function Test-Token($headers, [string]$Token) {
+        $given = ''
+        if ($headers.ContainsKey('x-opsdock-token')) { $given = [string]$headers['x-opsdock-token'] }
+        return ($Token -and $given -eq $Token)
     }
 
     $listener = $null
@@ -140,7 +117,7 @@ $serverScript = {
                 $client.SendTimeout = 5000
                 $stream = $client.GetStream()
 
-                # 1) 按字节读取请求头，直到 \r\n\r\n（不在 StreamReader 上混用字符/字节计数）
+                # 1) 按字节读取请求头，直到 \r\n\r\n
                 $raw = New-Object 'System.Collections.Generic.List[byte]'
                 $buf = New-Object byte[] 4096
                 $headEnd = -1
@@ -168,7 +145,7 @@ $serverScript = {
                     }
                 }
 
-                # 2) 按 Content-Length（字节数）读完请求体；头部缓冲中可能已包含一部分 body
+                # 2) 按 Content-Length（字节数）读完请求体，再按 UTF-8 解码
                 $contentLength = 0
                 if ($headers.ContainsKey('content-length')) {
                     [void][int]::TryParse($headers['content-length'], [ref]$contentLength)
@@ -197,14 +174,17 @@ $serverScript = {
                     Send-Response $stream 200 (To-Json @{ ok = $true; app = 'opsdock-launcher'; version = $VERSION; port = $Port })
                     continue
                 }
+
                 if ($method -eq 'POST' -and $path -eq '/pick') {
-                    $given = ''
-                    if ($headers.ContainsKey('x-opsdock-token')) { $given = [string]$headers['x-opsdock-token'] }
-                    if (-not $Token -or $given -ne $Token) {
+                    if (-not (Test-Token $headers $Token)) {
                         Send-Response $stream 401 (To-Json @{ ok = $false; message = '令牌无效：请在 OpsDock「本地工具 → 本机助手设置」复制最新令牌并重新安装助手' })
                         continue
                     }
+                    $outFile = [System.IO.Path]::GetTempFileName()
                     try {
+                        if (-not $PickerScript -or -not (Test-Path -LiteralPath $PickerScript)) {
+                            throw '缺少 pick-dialog.ps1，请重新运行 install-launcher.ps1 更新启动助手'
+                        }
                         $req = $null
                         if ($bodyText) { $req = $bodyText | ConvertFrom-Json }
                         $kind = 'file'
@@ -213,7 +193,18 @@ $serverScript = {
                         if ($req -and $req.title) { $title = [string]$req.title }
                         $initial = ''
                         if ($req -and $req.initial_dir) { $initial = [string]$req.initial_dir }
-                        $picked = Show-PickDialog $kind $title $initial
+                        $env:OPSDOCK_PICK_KIND = $kind
+                        $env:OPSDOCK_PICK_TITLE = $title
+                        $env:OPSDOCK_PICK_INITIAL = $initial
+                        $env:OPSDOCK_PICK_OUT = $outFile
+                        $dlgArgs = '-NoProfile -STA -ExecutionPolicy Bypass -File "' + $PickerScript + '"'
+                        Start-Process -FilePath 'powershell.exe' -ArgumentList $dlgArgs -WindowStyle Hidden -Wait
+                        $picked = ''
+                        if (Test-Path -LiteralPath $outFile) {
+                            $picked = [string](Get-Content -LiteralPath $outFile -Raw -Encoding UTF8)
+                        }
+                        if ($picked) { $picked = $picked.Trim() }
+                        if ($picked.StartsWith('ERR:')) { throw $picked.Substring(4) }
                         if ($picked) {
                             Send-Response $stream 200 (To-Json @{ ok = $true; path = $picked })
                         } else {
@@ -221,13 +212,14 @@ $serverScript = {
                         }
                     } catch {
                         Send-Response $stream 500 (To-Json @{ ok = $false; message = [string]$_.Exception.Message })
+                    } finally {
+                        try { Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue } catch { }
                     }
                     continue
                 }
+
                 if ($method -eq 'POST' -and $path -eq '/launch') {
-                    $given = ''
-                    if ($headers.ContainsKey('x-opsdock-token')) { $given = [string]$headers['x-opsdock-token'] }
-                    if (-not $Token -or $given -ne $Token) {
+                    if (-not (Test-Token $headers $Token)) {
                         Send-Response $stream 401 (To-Json @{ ok = $false; message = '令牌无效：请在 OpsDock「本地工具 → 本机助手设置」复制最新令牌并重新安装助手' })
                         continue
                     }
@@ -278,13 +270,29 @@ $serverScript = {
     }
 }
 
-$serverJob = Start-Job -ScriptBlock $serverScript -ArgumentList $Port, $Token
+$script:serverJob = Start-Job -ScriptBlock $serverScript -ArgumentList $Port, $Token, $pickerScript
 Start-Sleep -Milliseconds 300
+Write-Log ('launcher v1.3.0 started (port=' + $Port + ', picker=' + $pickerScript + ', job=' + $script:serverJob.State + ')')
 
 $notify = New-Object System.Windows.Forms.NotifyIcon
 $notify.Icon = [System.Drawing.SystemIcons]::Application
 $notify.Text = ('OpsDock 启动助手（端口 ' + $Port + '）')
 $notify.Visible = $true
+
+$watchTimer = New-Object System.Windows.Forms.Timer
+$watchTimer.Interval = 5000
+$watchTimer.Add_Tick({
+    try {
+        if ($script:serverJob.State -eq 'Failed' -or $script:serverJob.State -eq 'Completed') {
+            $why = ''
+            try { $why = Receive-Job -Job $script:serverJob -ErrorAction SilentlyContinue 2>&1 | Out-String } catch { }
+            Write-Log ('server job stopped (' + $script:serverJob.State + '), restarting... ' + $why)
+            try { Remove-Job -Job $script:serverJob -Force -ErrorAction SilentlyContinue } catch { }
+            $script:serverJob = Start-Job -ScriptBlock $serverScript -ArgumentList $Port, $Token, $pickerScript
+        }
+    } catch { }
+})
+$watchTimer.Start()
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $itemStatus = $menu.Items.Add('OpsDock 启动助手：运行中（端口 ' + $Port + '）')
@@ -292,14 +300,19 @@ $itemStatus.Enabled = $false
 [void]$menu.Items.Add('-')
 $itemCfg = $menu.Items.Add('打开配置文件夹')
 $itemCfg.Add_Click({
-    $dir = Join-Path $env:LOCALAPPDATA 'OpsDockLauncher'
+    $dir = $script:baseDir
     if ($ConfigPath) { Start-Process explorer.exe -ArgumentList ('/select,"' + $ConfigPath + '"') }
     elseif (Test-Path -LiteralPath $dir) { Start-Process explorer.exe -ArgumentList $dir }
 })
+$itemLog = $menu.Items.Add('查看运行日志')
+$itemLog.Add_Click({
+    if (Test-Path -LiteralPath $script:logFile) { Start-Process notepad.exe -ArgumentList ('"' + $script:logFile + '"') }
+})
 $itemExit = $menu.Items.Add('退出')
 $itemExit.Add_Click({
+    try { $watchTimer.Stop() } catch { }
     try { $notify.Visible = $false } catch { }
-    try { Stop-Job -Job $serverJob -ErrorAction SilentlyContinue; Remove-Job -Job $serverJob -Force -ErrorAction SilentlyContinue } catch { }
+    try { Stop-Job -Job $script:serverJob -ErrorAction SilentlyContinue; Remove-Job -Job $script:serverJob -Force -ErrorAction SilentlyContinue } catch { }
     try { $notify.Dispose() } catch { }
     [System.Windows.Forms.Application]::Exit()
 })
@@ -309,6 +322,8 @@ $notify.ShowBalloonTip(2500, 'OpsDock 启动助手', ('已在本机端口 ' + $P
 try {
     [System.Windows.Forms.Application]::Run()
 } finally {
+    try { $watchTimer.Stop(); $watchTimer.Dispose() } catch { }
     try { $notify.Visible = $false; $notify.Dispose() } catch { }
-    try { Stop-Job -Job $serverJob -ErrorAction SilentlyContinue; Remove-Job -Job $serverJob -Force -ErrorAction SilentlyContinue } catch { }
+    try { Stop-Job -Job $script:serverJob -ErrorAction SilentlyContinue; Remove-Job -Job $script:serverJob -Force -ErrorAction SilentlyContinue } catch { }
+    Write-Log 'launcher exited'
 }

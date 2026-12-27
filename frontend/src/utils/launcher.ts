@@ -142,6 +142,9 @@ export async function pickLocalPath(
     if (resp.status === 401) {
       return { ok: false, message: data?.message || '启动助手令牌无效，请在「本机助手设置」复制最新令牌后重新安装助手', needInstall: true };
     }
+    if (resp.status === 404) {
+      return { ok: false, message: '本机启动助手版本过旧（不支持浏览选择），请重新运行 install-launcher.ps1 更新助手', needInstall: true };
+    }
     if (!resp.ok || !data?.ok) {
       return { ok: false, cancelled: !!data?.cancelled, message: data?.message || `选择失败（${resp.status}）` };
     }

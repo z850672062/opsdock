@@ -16,6 +16,9 @@ $dst = Join-Path $env:LOCALAPPDATA 'OpsDockLauncher'
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
 
 Copy-Item -LiteralPath (Join-Path $srcDir 'opsdock-launcher.ps1') -Destination (Join-Path $dst 'opsdock-launcher.ps1') -Force
+if (Test-Path -LiteralPath (Join-Path $srcDir 'pick-dialog.ps1')) {
+    Copy-Item -LiteralPath (Join-Path $srcDir 'pick-dialog.ps1') -Destination (Join-Path $dst 'pick-dialog.ps1') -Force
+}
 if (Test-Path -LiteralPath (Join-Path $srcDir 'uninstall-launcher.ps1')) {
     Copy-Item -LiteralPath (Join-Path $srcDir 'uninstall-launcher.ps1') -Destination (Join-Path $dst 'uninstall-launcher.ps1') -Force
 }

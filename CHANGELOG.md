@@ -2,6 +2,14 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.4] - 2026-12-27
+
+### 修复
+
+- 修复点击「浏览…」不弹选择框、助手无响应/退出的问题：文件选择框改由**独立的 STA PowerShell 进程**（新增 `launcher/pick-dialog.ps1`）弹出，不再在后台 HTTP Job 进程里直接创建 WinForms 窗体
+- 启动助手 v1.3.0：后台 HTTP 服务 Job 若异常退出，托盘侧每 5 秒检查并自动重启；新增运行日志 `%LOCALAPPDATA%\OpsDockLauncher\launcher.log`（托盘菜单「查看运行日志」）；`/pick` 结果通过临时文件回传（UTF-8，支持中文路径）
+- `install-launcher.ps1` 同步复制 `pick-dialog.ps1`；前端遇到旧版助手（/pick 返回 404）会提示重新安装更新助手
+
 ## [1.3.3] - 2026-12-27
 
 ### 新增
