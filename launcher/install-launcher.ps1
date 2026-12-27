@@ -33,10 +33,16 @@ $vbsPath = Join-Path $dst 'start-hidden.vbs'
 # VBS 用 UTF-16 LE 带 BOM 写入，wscript 才能正确处理含中文的路径
 [System.IO.File]::WriteAllText($vbsPath, $vbs, [System.Text.Encoding]::Unicode)
 
-# 先结束旧的助手进程
+# 先结束旧的助手进程（含之前 Start-Job 起的后台进程，以及仍占用端口的进程）
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like '*opsdock-launcher.ps1*' } |
     ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } catch { } }
+Start-Sleep -Milliseconds 400
+try {
+    Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
+        try { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } catch { }
+    }
+} catch { }
 
 # 开机自启（当前用户启动文件夹快捷方式）
 try {
