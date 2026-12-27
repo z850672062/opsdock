@@ -46,7 +46,7 @@ if (-not $Token) {
 $serverScript = {
     param([int]$Port, [string]$Token)
 
-    $VERSION = '1.1.0'
+    $VERSION = '1.2.0'
 
     function Send-Response($stream, [int]$status, [string]$bodyJson) {
         $body = [System.Text.Encoding]::UTF8.GetBytes($bodyJson)
@@ -75,6 +75,51 @@ $serverScript = {
     }
 
     function To-Json($obj) { return ($obj | ConvertTo-Json -Depth 5 -Compress) }
+
+    Add-Type -AssemblyName System.Windows.Forms | Out-Null
+    Add-Type -AssemblyName System.Drawing | Out-Null
+
+    function Show-PickDialog([string]$kind, [string]$title, [string]$initialDir) {
+        $owner = New-Object System.Windows.Forms.Form
+        $owner.TopMost = $true
+        $owner.ShowInTaskbar = $false
+        $owner.FormBorderStyle = 'None'
+        $owner.StartPosition = 'Manual'
+        $owner.Location = New-Object System.Drawing.Point(-2000, -2000)
+        $owner.Size = New-Object System.Drawing.Size(1, 1)
+        $owner.Show()
+        try {
+            if ($kind -eq 'folder') {
+                $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+                $dlg.Description = if ($title) { $title } else { '选择文件夹' }
+                if ($initialDir -and (Test-Path -LiteralPath $initialDir -PathType Container)) { $dlg.SelectedPath = $initialDir }
+                $res = $dlg.ShowDialog($owner)
+                if ($res -eq [System.Windows.Forms.DialogResult]::OK) { return [string]$dlg.SelectedPath }
+                return $null
+            } else {
+                $dlg = New-Object System.Windows.Forms.OpenFileDialog
+                $dlg.Title = if ($title) { $title } else { '选择程序（exe）' }
+                $dlg.Filter = '程序 (*.exe)|*.exe|所有文件 (*.*)|*.*'
+                $dlg.CheckFileExists = $true
+                if ($initialDir) {
+                    if (Test-Path -LiteralPath $initialDir -PathType Container) {
+                        $dlg.InitialDirectory = $initialDir
+                    } elseif (Test-Path -LiteralPath $initialDir -PathType Leaf) {
+                        $dlg.InitialDirectory = Split-Path -Parent $initialDir
+                        $dlg.FileName = Split-Path -Leaf $initialDir
+                    } else {
+                        $parent = Split-Path -Parent $initialDir
+                        if ($parent -and (Test-Path -LiteralPath $parent -PathType Container)) { $dlg.InitialDirectory = $parent }
+                    }
+                }
+                $res = $dlg.ShowDialog($owner)
+                if ($res -eq [System.Windows.Forms.DialogResult]::OK) { return [string]$dlg.FileName }
+                return $null
+            }
+        } finally {
+            try { $owner.Close(); $owner.Dispose() } catch { }
+        }
+    }
 
     function Find-HeaderEnd([byte[]]$bytes) {
         for ($i = 0; $i -le $bytes.Length - 4; $i++) {
@@ -150,6 +195,33 @@ $serverScript = {
                 }
                 if ($method -eq 'GET' -and $path -eq '/ping') {
                     Send-Response $stream 200 (To-Json @{ ok = $true; app = 'opsdock-launcher'; version = $VERSION; port = $Port })
+                    continue
+                }
+                if ($method -eq 'POST' -and $path -eq '/pick') {
+                    $given = ''
+                    if ($headers.ContainsKey('x-opsdock-token')) { $given = [string]$headers['x-opsdock-token'] }
+                    if (-not $Token -or $given -ne $Token) {
+                        Send-Response $stream 401 (To-Json @{ ok = $false; message = '令牌无效：请在 OpsDock「本地工具 → 本机助手设置」复制最新令牌并重新安装助手' })
+                        continue
+                    }
+                    try {
+                        $req = $null
+                        if ($bodyText) { $req = $bodyText | ConvertFrom-Json }
+                        $kind = 'file'
+                        if ($req -and [string]$req.kind -eq 'folder') { $kind = 'folder' }
+                        $title = ''
+                        if ($req -and $req.title) { $title = [string]$req.title }
+                        $initial = ''
+                        if ($req -and $req.initial_dir) { $initial = [string]$req.initial_dir }
+                        $picked = Show-PickDialog $kind $title $initial
+                        if ($picked) {
+                            Send-Response $stream 200 (To-Json @{ ok = $true; path = $picked })
+                        } else {
+                            Send-Response $stream 200 (To-Json @{ ok = $false; cancelled = $true; message = '已取消选择' })
+                        }
+                    } catch {
+                        Send-Response $stream 500 (To-Json @{ ok = $false; message = [string]$_.Exception.Message })
+                    }
                     continue
                 }
                 if ($method -eq 'POST' -and $path -eq '/launch') {

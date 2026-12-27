@@ -105,3 +105,48 @@ export async function launchLocalTool(tool: LocalToolItem): Promise<LaunchResult
   }
   return result;
 }
+
+export interface PickResult {
+  ok: boolean;
+  path?: string;
+  cancelled?: boolean;
+  message?: string;
+  needInstall?: boolean;
+}
+
+/** 通过本机启动助手弹出 Windows 原生文件 / 文件夹选择框，返回选择的完整本机路径。 */
+export async function pickLocalPath(
+  kind: 'file' | 'folder',
+  opts: { title?: string; initialDir?: string } = {},
+): Promise<PickResult> {
+  let cfg: LauncherAgentConfig;
+  try {
+    cfg = await getAgentConfig();
+  } catch (e: any) {
+    return { ok: false, message: '无法获取本机助手配置：' + (e?.message || e), needInstall: true };
+  }
+  const ping = await pingLauncher(cfg.port);
+  if (!ping.online) return { ok: false, message: '本机启动助手未运行', needInstall: true };
+  try {
+    const resp = await fetch(`http://127.0.0.1:${cfg.port}/pick`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-OpsDock-Token': cfg.token },
+      body: JSON.stringify({ kind, title: opts.title || '', initial_dir: opts.initialDir || '' }),
+    });
+    let data: any = null;
+    try {
+      data = await resp.json();
+    } catch {
+      /* ignore */
+    }
+    if (resp.status === 401) {
+      return { ok: false, message: data?.message || '启动助手令牌无效，请在「本机助手设置」复制最新令牌后重新安装助手', needInstall: true };
+    }
+    if (!resp.ok || !data?.ok) {
+      return { ok: false, cancelled: !!data?.cancelled, message: data?.message || `选择失败（${resp.status}）` };
+    }
+    return { ok: true, path: String(data.path || '') };
+  } catch (e: any) {
+    return { ok: false, message: '调用本机启动助手失败：' + (e?.message || e), needInstall: true };
+  }
+}

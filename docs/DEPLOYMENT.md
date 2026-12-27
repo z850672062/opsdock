@@ -286,6 +286,7 @@ OpsDock 的「本地工具」页（`/launchpad`）和 `Ctrl+K` 快速启动可�
 
 - 「本地工具」页 →「+ 新增工具」：名称、分类、Emoji 图标、类型（程序 / 文件夹 / 网页链接）、路径、启动参数、工作目录、管理员运行、置顶、启用、说明
 - 路径支持环境变量：`%ProgramFiles%\Wireshark\Wireshark.exe`、`%LOCALAPPDATA%\Programs\xxx\app.exe`；直接写文件名（如 `calc.exe`）会在 PATH 中查找
+- 路径输入框右侧「浏览…」按钮：通过本机启动助手弹出 Windows 原生文件 / 文件夹选择框，自动填入完整路径（需要助手在线；未安装助手时可手动粘贴路径）
 - 勾选「以管理员身份运行」：每次启动都会弹 UAC 确认（Wireshark 抓包 / AIDA64 传感器等常需要）
 - 首次启动已内置 4 个示例（CrystalDiskInfo / CrystalDiskMark / AIDA64 Extreme / Wireshark），路径不符时直接编辑卡片即可；删掉后可点空状态里的「添加常用示例」找回
 - 某位同事的软件装在特殊位置：让他在网页上把该工具路径改成自己电脑的路径（会影响所有人），或另建一个同名工具给该路径

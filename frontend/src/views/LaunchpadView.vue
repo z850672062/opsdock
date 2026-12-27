@@ -100,7 +100,10 @@
           <n-select v-model:value="form.target_type" :options="typeOptions" />
         </n-form-item>
         <n-form-item :label="form.target_type === 'url' ? '网址' : form.target_type === 'folder' ? '文件夹路径' : '程序路径（exe）'" :show-feedback="false" class="span2">
-          <n-input v-model:value="form.path" :placeholder="pathPlaceholder" />
+          <div class="path-row">
+            <n-input v-model:value="form.path" :placeholder="pathPlaceholder" />
+            <n-button v-if="form.target_type !== 'url'" :loading="browsing" title="弹出 Windows 文件选择框，自动填入本机完整路径（需要本机启动助手）" @click="browsePath">浏览…</n-button>
+          </div>
         </n-form-item>
         <template v-if="form.target_type === 'exe'">
           <n-form-item label="启动参数（可选）" :show-feedback="false">
@@ -184,7 +187,7 @@ import { useRoute } from 'vue-router';
 import { DownloadOutline, SearchOutline } from '@vicons/ionicons5';
 import { launchpadApi, type LocalToolItem } from '../api';
 import { copyText as copyToClipboard, errorMessage } from '../utils/format';
-import { getAgentConfig, pingLauncher, resetAgentConfigCache, launchLocalTool } from '../utils/launcher';
+import { getAgentConfig, pingLauncher, pickLocalPath, resetAgentConfigCache, launchLocalTool } from '../utils/launcher';
 import { dialog, message } from '../ui';
 
 const EMOJIS = ['🧰', '💽', '📊', '🖥️', '🦈', '🌐', '📡', '🔧', '🛠️', '🤖', '📁', '🔐', '🧪', '📝', '⚡', '🗺️'];
@@ -209,6 +212,7 @@ const agentToken = ref('');
 const showForm = ref(false);
 const editingId = ref<number | null>(null);
 const saving = ref(false);
+const browsing = ref(false);
 const form = reactive({
   name: '',
   category: '常用软件',
@@ -378,6 +382,35 @@ function openEdit(t: LocalToolItem) {
   });
   showForm.value = true;
 }
+async function browsePath() {
+  if (browsing.value) return;
+  browsing.value = true;
+  try {
+    const kind = form.target_type === 'folder' ? 'folder' : 'file';
+    const initial = form.path.trim() || form.workdir.trim();
+    const res = await pickLocalPath(kind, {
+      title: kind === 'folder' ? '选择文件夹' : `选择程序${form.name.trim() ? ' - ' + form.name.trim() : ''}`,
+      initialDir: initial,
+    });
+    if (res.ok && res.path) {
+      form.path = res.path;
+      if (kind === 'file' && !form.name.trim()) {
+        const base = res.path.split('\\').pop() || '';
+        form.name = base.replace(/\.exe$/i, '') || base;
+      }
+    } else if (res.cancelled) {
+      // 用户取消选择
+    } else if (res.needInstall) {
+      message.warning((res.message || '本机启动助手未运行') + '，请先在「本机助手设置」安装 / 更新助手；也可以手动粘贴路径');
+      await openAgentModal();
+    } else {
+      message.error(res.message || '选择失败');
+    }
+  } finally {
+    browsing.value = false;
+  }
+}
+
 async function saveTool() {
   if (!form.name.trim()) return message.warning('请填写名称');
   if (!form.path.trim()) return message.warning(form.target_type === 'url' ? '请填写网址' : '请填写路径');
@@ -493,6 +526,8 @@ onMounted(async () => {
 .emoji-btn.on { border-color: var(--od-primary); background: rgba(47, 111, 237, .1); }
 .sw-row { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
 .form-tip { font-size: 12px; line-height: 1.6; }
+.path-row { display: flex; gap: 8px; align-items: center; width: 100%; }
+.path-row :deep(.n-input) { flex: 1; }
 .footer { display: flex; justify-content: flex-end; gap: 8px; }
 .agent-box { display: flex; flex-direction: column; gap: 12px; }
 .agent-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
