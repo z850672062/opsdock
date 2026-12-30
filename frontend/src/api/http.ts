@@ -14,6 +14,8 @@ export interface RequestOptions {
   body?: unknown;
   form?: FormData;
   query?: Record<string, unknown>;
+  /** 可选超时（毫秒）；超时抛出 ApiError(NETWORK_ERROR) */
+  timeoutMs?: number;
 }
 
 export function buildQuery(query?: Record<string, unknown>): string {
@@ -39,10 +41,21 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   }
 
   let resp: Response;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  if (opts.timeoutMs && opts.timeoutMs > 0) {
+    const ctrl = new AbortController();
+    init.signal = ctrl.signal;
+    timer = setTimeout(() => ctrl.abort(), opts.timeoutMs);
+  }
   try {
     resp = await fetch(url, init);
-  } catch {
+  } catch (e: any) {
+    if (e?.name === 'AbortError') {
+      throw new ApiError(0, 'TIMEOUT', '请求超时，请稍后重试');
+    }
     throw new ApiError(0, 'NETWORK_ERROR', '网络错误，无法连接服务');
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
   if (resp.status === 401 && !path.startsWith('/auth/')) {

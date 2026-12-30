@@ -127,11 +127,11 @@ export interface HttpResult {
 }
 
 export const authApi = {
-  status: () => api<AuthStatus>('/auth/status'),
+  status: () => api<AuthStatus>('/auth/status', { timeoutMs: 8000 }),
   init: (passcode: string) => api<User>('/auth/init', { body: { passcode } }),
   login: (passcode: string) => api<User>('/auth/login', { body: { passcode } }),
   logout: () => api<{ ok: boolean }>('/auth/logout', { method: 'POST', body: {} }),
-  me: () => api<User>('/auth/me'),
+  me: () => api<User>('/auth/me', { timeoutMs: 8000 }),
   changePasscode: (old_passcode: string, new_passcode: string) =>
     api<User>('/auth/change-passcode', { body: { old_passcode, new_passcode } }),
 };
