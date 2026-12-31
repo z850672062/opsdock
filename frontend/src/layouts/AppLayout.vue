@@ -75,6 +75,7 @@ const navItems = [
   { to: '/topology', label: '拓扑' },
   { to: '/commands', label: '命令生成器' },
   { to: '/inspection', label: '一键巡检' },
+  { to: '/config-backups', label: '配置备份' },
   { to: '/ai', label: 'AI 助手' },
 ];
 

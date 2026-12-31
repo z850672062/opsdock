@@ -1000,3 +1000,223 @@ class AgentConfigOut(BaseModel):
     helper_base: str
     download_url: str
     platform: str = "windows"
+
+
+# ---------- config backup ----------
+
+BackupProtocolLiteral = Literal["ssh", "upload"]
+BackupKeyTypeLiteral = Literal["ed25519", "rsa"]
+
+
+class ConfigBackupGroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    description: str = Field(default="", max_length=256)
+
+    @field_validator("name")
+    @classmethod
+    def _v_name(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("分组名称不能为空")
+        return v
+
+
+class ConfigBackupGroupUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    description: str | None = Field(default=None, max_length=256)
+
+    @field_validator("name")
+    @classmethod
+    def _v_name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        if not v:
+            raise ValueError("分组名称不能为空")
+        return v
+
+
+class ConfigBackupGroupOut(ORMModel):
+    id: int
+    name: str
+    description: str
+    device_count: int = 0
+    created_at: datetime
+
+
+class ConfigBackupDeviceIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    protocol: BackupProtocolLiteral = "ssh"
+    vendor: str = Field(default="h3c", max_length=16)
+    device_type: str = Field(default="switch", max_length=16)
+    model: str = Field(default="", max_length=64)
+    host: str = Field(default="", max_length=255)
+    port: int = Field(default=22, ge=1, le=65535)
+    credential_id: int | None = None
+    group_id: int | None = None
+    enabled: bool = True
+    notes: str = Field(default="", max_length=512)
+
+    @field_validator("name")
+    @classmethod
+    def _v_name(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("设备名称不能为空")
+        return v
+
+
+class ConfigBackupDeviceUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    protocol: BackupProtocolLiteral | None = None
+    vendor: str | None = Field(default=None, max_length=16)
+    device_type: str | None = Field(default=None, max_length=16)
+    model: str | None = Field(default=None, max_length=64)
+    host: str | None = Field(default=None, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    credential_id: int | None = None
+    group_id: int | None = None
+    enabled: bool | None = None
+    notes: str | None = Field(default=None, max_length=512)
+
+    @field_validator("name")
+    @classmethod
+    def _v_name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        if not v:
+            raise ValueError("设备名称不能为空")
+        return v
+
+
+class ConfigBackupDeviceOut(ORMModel):
+    id: int
+    name: str
+    protocol: str
+    vendor: str
+    device_type: str
+    model: str
+    host: str
+    port: int
+    credential_id: int | None
+    credential_name: str = ""
+    credential_type: str = ""
+    group_id: int | None
+    group_name: str = ""
+    enabled: bool
+    notes: str
+    source_topology_id: int | None
+    last_checked_at: datetime | None
+    last_success_at: datetime | None
+    last_status: str
+    last_error: str
+    snapshot_count: int = 0
+    latest_snapshot_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ConfigBackupSnapshotOut(ORMModel):
+    id: int
+    device_id: int
+    device_name: str = ""
+    original_name: str
+    sha256: str
+    size_bytes: int
+    source: str
+    run_id: int | None
+    created_at: datetime
+
+
+class ConfigBackupRunItemOut(ORMModel):
+    id: int
+    run_id: int
+    device_id: int | None
+    device_name: str
+    protocol: str
+    status: str
+    snapshot_id: int | None
+    message: str
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class ConfigBackupRunOut(ORMModel):
+    id: int
+    trigger_type: str
+    status: str
+    total: int
+    success_count: int
+    unchanged_count: int
+    failure_count: int
+    operator_id: int | None
+    operator_name: str
+    started_at: datetime
+    finished_at: datetime | None
+    items: list[ConfigBackupRunItemOut] = Field(default_factory=list)
+
+
+class ConfigBackupRunIn(BaseModel):
+    device_ids: list[int] = Field(default_factory=list)
+    group_ids: list[int] = Field(default_factory=list)
+
+
+class ConfigBackupUploadOut(BaseModel):
+    run_id: int
+    item: ConfigBackupRunItemOut
+    snapshot: ConfigBackupSnapshotOut | None = None
+    changed: bool
+
+
+class ConfigBackupImportIn(BaseModel):
+    topology_id: int
+    node_ids: list[str] = Field(default_factory=list)
+    group_id: int | None = None
+
+
+class ConfigBackupImportSkipped(BaseModel):
+    node_id: str = ""
+    name: str = ""
+    reason: str
+
+
+class ConfigBackupImportOut(BaseModel):
+    created: list[ConfigBackupDeviceOut] = Field(default_factory=list)
+    skipped: list[ConfigBackupImportSkipped] = Field(default_factory=list)
+    total: int = 0
+
+
+class ConfigBackupSshKeyIn(BaseModel):
+    name: str = Field(default="备份 SSH 密钥", min_length=1, max_length=128)
+    username: str = Field(default="opsdock-backup", min_length=1, max_length=64)
+    key_type: BackupKeyTypeLiteral = "ed25519"
+
+    @field_validator("name", "username")
+    @classmethod
+    def _v_trim(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("不能为空")
+        return v
+
+
+class ConfigBackupSshKeyOut(BaseModel):
+    credential_id: int
+    name: str
+    username: str
+    key_type: str
+    public_key: str
+    fingerprint: str
+    created_at: datetime
+
+
+class ConfigBackupOverviewOut(BaseModel):
+    devices_total: int
+    devices_enabled: int
+    ssh_total: int
+    upload_total: int
+    groups_total: int
+    snapshots_total: int
+    storage_bytes: int
+    last_run: ConfigBackupRunOut | None = None

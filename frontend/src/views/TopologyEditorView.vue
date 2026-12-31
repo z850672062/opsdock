@@ -25,6 +25,7 @@
             <span class="muted">状态叠加</span>
             <n-switch v-model:value="statusOverlay" size="small" />
           </div>
+          <n-button size="small" title="从本拓扑导入设备到配置备份" @click="goConfigBackup">备份配置</n-button>
           <n-button size="small" :loading="saving" @click="save(true)">保存</n-button>
           <n-dropdown :options="exportMenu" trigger="click" @select="onExport">
             <n-button size="small">导出</n-button>
@@ -59,6 +60,7 @@
           <div class="panel-title" style="margin-top: 14px">快捷键</div>
           <ul class="tips muted">
             <li>滚轮缩放 · 空白处拖动平移</li>
+            <li>双击节点：重命名设备</li>
             <li>Shift + 拖动：框选多个节点</li>
             <li>Ctrl+C / Ctrl+V 复制粘贴</li>
             <li>Delete 删除选中 · Ctrl+Z / Ctrl+Y 撤销重做</li>
@@ -108,6 +110,7 @@
                 :class="{ selected: isSelected(node.id) }"
                 :transform="`translate(${node.x}, ${node.y})`"
                 @pointerdown="onNodePointerDown($event, node)"
+                @dblclick.stop="startRename(node)"
               >
                 <rect x="-70" y="-30" width="140" height="60" rx="10" class="node-box" :class="{ selected: isSelected(node.id) }" />
                 <circle cx="-48" cy="0" r="16" :fill="nodeTypeMeta(node.type).color" />
@@ -117,10 +120,10 @@
                   transform="translate(-48 0) scale(0.06) translate(-256 -256)"
                   v-html="iconHtml(node.type)"
                 ></g>
-                <text x="-26" y="-4" class="node-name">{{ truncate(node.name || '未命名', 9) }}</text>
+                <text v-if="renamingNodeId !== node.id" x="-26" y="-4" class="node-name">{{ truncate(node.name || '未命名', 9) }}</text>
                 <text x="-26" y="13" class="node-sub">{{ truncate(nodeSub(node), 15) }}</text>
                 <circle v-if="statusOverlay" cx="60" cy="-20" r="6" :fill="nodeStatusColor(node)" stroke="#fff" stroke-width="1.5" />
-                <g class="handles">
+                <g class="handles" @dblclick.stop>
                   <circle cx="0" cy="-30" r="5" class="handle" @pointerdown.stop="startEdgeDraw($event, node)" />
                   <circle cx="70" cy="0" r="5" class="handle" @pointerdown.stop="startEdgeDraw($event, node)" />
                   <circle cx="0" cy="30" r="5" class="handle" @pointerdown.stop="startEdgeDraw($event, node)" />
@@ -131,6 +134,23 @@
               <rect v-if="marquee" :x="marquee.x" :y="marquee.y" :width="marquee.w" :height="marquee.h" class="marquee" />
             </g>
           </svg>
+          <input
+            v-if="renamingNode"
+            ref="renameInputEl"
+            v-model="renameValue"
+            class="node-rename-input"
+            :style="renameInputStyle"
+            type="text"
+            maxlength="128"
+            placeholder="设备名称"
+            aria-label="设备名称"
+            autocomplete="off"
+            spellcheck="false"
+            @keydown="onRenameKeydown"
+            @blur="finishRename(true)"
+            @pointerdown.stop
+            @dblclick.stop
+          />
           <div class="zoom-indicator muted">{{ Math.round(zoom * 100) }}%</div>
           <div v-if="usedTypes.length" class="legend">
             <span v-for="t in usedTypes" :key="t.value" class="legend-item">
@@ -210,7 +230,7 @@
             <div class="stat-row"><span>节点</span><b>{{ doc.nodes.length }}</b></div>
             <div class="stat-row"><span>连线</span><b>{{ doc.edges.length }}</b></div>
             <div class="stat-row"><span>已选节点</span><b>{{ selectedIds.length }}</b></div>
-            <div class="panel-tip muted">点击节点或连线查看 / 编辑属性；Shift + 拖动框选多个节点；空白处拖动平移画布，滚轮缩放。</div>
+            <div class="panel-tip muted">点击节点或连线查看 / 编辑属性；双击节点可直接重命名；Shift + 拖动框选多个节点；空白处拖动平移画布，滚轮缩放。</div>
             <div v-if="statusOverlay" class="panel-tip muted">状态叠加已开启：节点右上角圆点显示关联链接的巡检状态（巡检模块在 M4 接入前均为“未巡检”）。</div>
           </template>
         </aside>
@@ -309,6 +329,60 @@ function clearSelection() {
   selectedEdgeId.value = null;
 }
 
+// ---------------- inline rename ----------------
+const renamingNodeId = ref<string | null>(null);
+const renameValue = ref('');
+const renameInputEl = ref<HTMLInputElement | null>(null);
+const renamingNode = computed(() => (renamingNodeId.value ? nodeById(renamingNodeId.value) : null));
+const renameInputStyle = computed(() => {
+  const node = renamingNode.value;
+  if (!node) return {};
+  return {
+    left: `${pan.x + (node.x + 20) * zoom.value}px`,
+    top: `${pan.y + (node.y - 7) * zoom.value}px`,
+    transform: `translate(-50%, -50%) scale(${zoom.value})`,
+  };
+});
+
+function startRename(node: TopologyNodeItem) {
+  if (renamingNodeId.value === node.id) return;
+  if (renamingNodeId.value) finishRename(true);
+  selectedIds.value = [node.id];
+  selectedEdgeId.value = null;
+  renamingNodeId.value = node.id;
+  renameValue.value = node.name || '';
+  nextTick(() => {
+    renameInputEl.value?.focus();
+    renameInputEl.value?.select();
+  });
+}
+
+function onRenameKeydown(e: KeyboardEvent) {
+  // 输入法组字过程中按回车 / Esc 交给 IME 处理，不提交重命名
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    e.stopPropagation();
+    finishRename(true);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    finishRename(false);
+  }
+}
+
+function finishRename(save: boolean) {
+  const id = renamingNodeId.value;
+  if (!id) return;
+  const node = nodeById(id);
+  const next = renameValue.value.trim();
+  renamingNodeId.value = null;
+  renameValue.value = '';
+  if (!save || !node || !next || next === node.name) return;
+  node.name = next;
+  commitHistory();
+}
+
 // ---------------- undo / redo ----------------
 const history = ref<string[]>([]);
 const histIndex = ref(-1);
@@ -330,6 +404,10 @@ function applySnapshot(snap: string) {
   doc.edges.splice(0, doc.edges.length, ...data.edges);
   selectedIds.value = selectedIds.value.filter((id) => doc.nodes.some((n) => n.id === id));
   if (selectedEdgeId.value && !doc.edges.some((e) => e.id === selectedEdgeId.value)) selectedEdgeId.value = null;
+  if (renamingNodeId.value && !doc.nodes.some((n) => n.id === renamingNodeId.value)) {
+    renamingNodeId.value = null;
+    renameValue.value = '';
+  }
 }
 function undo() {
   if (histIndex.value > 0) {
@@ -941,6 +1019,11 @@ function onExport(key: string) {
   }
 }
 
+function goConfigBackup() {
+  if (!topo.value) return;
+  router.push({ name: 'config-backups', query: { import: '1', topology_id: String(topo.value.id) } });
+}
+
 function exportSvg() {
   const svg = svgEl.value;
   if (!svg) return;
@@ -1002,6 +1085,8 @@ async function load(showSpinner = true) {
     conflict.value = false;
     saveError.value = '';
     lastSavedAt.value = null;
+    renamingNodeId.value = null;
+    renameValue.value = '';
     clearSelection();
     history.value = [];
     histIndex.value = -1;
@@ -1088,6 +1173,16 @@ onBeforeRouteLeave(async () => {
 .node-box.selected { stroke: var(--od-primary); stroke-width: 2.4; }
 .node-name { font-size: 12.5px; font-weight: 600; fill: var(--od-text); pointer-events: none; }
 .node-sub { font-size: 10px; fill: var(--od-text-3, #8a94a6); pointer-events: none; }
+.node-rename-input {
+  position: absolute; z-index: 5; box-sizing: border-box;
+  width: 96px; height: 26px; padding: 0 4px;
+  font-family: inherit; font-size: 12.5px; font-weight: 600; text-align: left;
+  color: var(--od-text); background: var(--od-card);
+  border: 1.5px solid var(--od-primary); border-radius: 6px;
+  box-shadow: 0 0 0 2px rgba(47, 111, 237, .14);
+  outline: none; cursor: text; user-select: text; transform-origin: center center;
+}
+.node-rename-input::placeholder { color: var(--od-text-3, #8a94a6); font-weight: 400; }
 .node-icon-text { font-size: 13px; fill: #fff; font-weight: 600; pointer-events: none; }
 .handle { fill: var(--od-card); stroke: var(--od-primary); stroke-width: 1.5; opacity: 0; transition: opacity .12s; cursor: crosshair; }
 .node:hover .handle, .node.selected .handle { opacity: 1; }

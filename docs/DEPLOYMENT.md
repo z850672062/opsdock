@@ -221,20 +221,20 @@ opsdock.example.com {
       external: true
   ```
 
-  一次性迁移命令（PowerShell）：
+  一次性迁移命令（PowerShell，以下假设项目目录为 `C:\opsdock`）：
 
   ```powershell
-  cd C:\souikunn\vibecoding\OpsDock
+  cd C:\opsdock
   docker compose down
   Copy-Item -Recurse data data-backup-3
   docker volume create opsdock_data
-  docker run --rm -u root --entrypoint sh -v opsdock_data:/to -v "C:\souikunn\vibecoding\OpsDock\data:/from" opsdock/opsdock:latest -c "cp -av /from/. /to/ && chown -R 10001:10001 /to"
+  docker run --rm -u root --entrypoint sh -v opsdock_data:/to -v "C:\opsdock\data:/from" opsdock/opsdock:latest -c "cp -av /from/. /to/ && chown -R 10001:10001 /to"
   # 写入上面的 docker-compose.override.yml 后：
   docker compose up -d
   ```
 
 - 迁移后备份方式：应用内「设置 → 数据备份」下载 zip 不变；也可以把卷里的数据拷回宿主机目录：
-  `docker run --rm -u root --entrypoint sh -v opsdock_data:/from -v "C:\souikunn\vibecoding\OpsDock\data:/to" opsdock/opsdock:latest -c "cp -av /from/. /to/"`
+  `docker run --rm -u root --entrypoint sh -v opsdock_data:/from -v "C:\opsdock\data:/to" opsdock/opsdock:latest -c "cp -av /from/. /to/"`
 
 **登录或任何写操作报 500，日志是 `sqlite3.OperationalError: database is locked`**
 

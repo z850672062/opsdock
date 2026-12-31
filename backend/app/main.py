@@ -17,6 +17,7 @@ from .models import Setting, User
 from .routers import ai as ai_router
 from .routers import audit as audit_router
 from .routers import auth as auth_router
+from .routers import config_backup as config_backup_router
 from .routers import commands as commands_router
 from .routers import inspection as inspection_router
 from .routers import launchpad as launchpad_router
@@ -68,6 +69,8 @@ async def lifespan(_app: FastAPI):
     finally:
         db.close()
     from .services.scheduler import start_scheduler, stop_scheduler
+    from .services.config_backup import recover_interrupted_runs
+    recover_interrupted_runs()
     start_scheduler()
     log.info("OpsDock %s started (data dir: %s)", settings.version, settings.data_path)
     try:
@@ -120,6 +123,7 @@ app.include_router(settings_router.router, prefix=API_PREFIX)
 app.include_router(audit_router.router, prefix=API_PREFIX)
 app.include_router(system_router.router, prefix=API_PREFIX)
 app.include_router(topology_router.router, prefix=API_PREFIX)
+app.include_router(config_backup_router.router, prefix=API_PREFIX)
 
 
 def _mount_frontend() -> None:

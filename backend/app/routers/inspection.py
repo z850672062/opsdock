@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..audit import log_audit
 from ..database import get_db
 from ..deps import api_error, get_current_user
-from ..models import Credential, InspectionResult, InspectionRun, InspectionSchedule, InspectionTarget, Link, User
+from ..models import ConfigBackupDevice, Credential, InspectionResult, InspectionRun, InspectionSchedule, InspectionTarget, Link, User
 from ..schemas import (
     CheckResultOut,
     CredentialIn,
@@ -153,8 +153,14 @@ def delete_credential(credential_id: int, db: Session = Depends(get_db), user: U
     if cred is None:
         api_error(404, "CREDENTIAL_NOT_FOUND", "凭据不存在")
     used = db.scalar(select(func.count()).select_from(InspectionTarget).where(InspectionTarget.credential_id == cred.id)) or 0
-    if used > 0:
-        api_error(400, "CREDENTIAL_IN_USE", f"该凭据正在被 {used} 个巡检目标使用，请先解除绑定或删除相关目标")
+    backup_used = db.scalar(select(func.count()).select_from(ConfigBackupDevice).where(ConfigBackupDevice.credential_id == cred.id)) or 0
+    if used > 0 or backup_used > 0:
+        parts = []
+        if used > 0:
+            parts.append(f"{used} 个巡检目标")
+        if backup_used > 0:
+            parts.append(f"{backup_used} 台配置备份设备")
+        api_error(400, "CREDENTIAL_IN_USE", f"该凭据正在被 {' 和 '.join(parts)} 使用，请先解除绑定或删除相关目标")
     name = cred.name
     db.delete(cred)
     log_audit(db, user=user, action="credential.delete", resource_type="credential", resource_id=credential_id,

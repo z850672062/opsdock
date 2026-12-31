@@ -5,16 +5,24 @@
 > Dock all your scattered ops platforms, tools and devices into one workbench.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/v1.3.0-brightgreen)
+![Status](https://img.shields.io/badge/v1.3.5-brightgreen)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vue.js&logoColor=white)
 
 Repository: <https://github.com/z850672062/opsdock>
 
-OpsDock ("运维码头") is an **open-source, self-hosted, all-in-one operations workbench** for individuals and small teams. One interface for platform link navigation, handy tools, network topology maps, network device command generation, one-click inspection, an AI assistant that operates the system through tool calls, and a local-tool launcher with Ctrl+K quick launch.
+![OpsDock — dock all your scattered ops platforms, tools and devices into one workbench](docs/assets/readme-hero.png)
+
+OpsDock ("运维码头") is an **open-source, self-hosted, all-in-one operations workbench** for individuals and small teams. One interface for platform link navigation, handy tools, network topology maps, network device command generation, one-click inspection, network device config backup, an AI assistant that operates the system through tool calls, and a local-tool launcher with Ctrl+K quick launch.
 
 - Chinese UI (V1) · one-command Docker deployment · all data stays on your own machine · MIT licensed
 - Docs: [`docs/PRD.md`](docs/PRD.md) (PRD, Chinese), [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (deployment / backup & restore / reverse proxy / FAQ, Chinese), [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) (V1 acceptance checklist, Chinese)
+
+## Screenshots
+
+Real app interface: Toolbox (`/tools`) · Subnet / CIDR calculator, computed locally in the browser.
+
+![OpsDock real app interface: Toolbox · Subnet / CIDR calculator](docs/assets/readme-frontend-toolbox.png)
 
 ## Roadmap
 
@@ -27,6 +35,7 @@ OpsDock ("运维码头") is an **open-source, self-hosted, all-in-one operations
 | M5 AI Assistant | OpenAI-compatible models, tool calling, write-operation confirmation + audit | ✅ Done (v0.5.0; MCP, AI inspection summary and other P1 items later) |
 | M6 Release Polish | Backup, acceptance checklist, deployment docs, v1.0.0 | ✅ Done (v1.0.0) |
 | Local tools / Quick launch | Local app cards, tool management, Windows launcher agent, Ctrl+K quick launch | ✅ Done (v1.3.0) |
+| Config Backup | Read-only SSH config pull for Huawei / H3C / Cisco / Ruijie, manual upload for Sangfor AC, groups & version retention, topology import | ✅ Done |
 
 ## Quick Start (Docker)
 
@@ -48,6 +57,7 @@ docker compose up -d --build
 
 - The first visit asks you to **initialize an administrator passcode** (at least 6 characters).
 - Data lives in `./data` (SQLite database, uploaded icons, cache and backups).
+- On Windows Docker Desktop, if `database is locked` keeps appearing, migrate `./data` to a Docker named volume as described in the [deployment FAQ](docs/DEPLOYMENT.md#9-常见问题).
 - To change configuration, edit `.env` and run `docker compose up -d`; see [`.env.example`](.env.example) for all variables.
 
 ### Slow networks / registry mirrors (common in mainland China)
@@ -100,7 +110,7 @@ npm run dev        # http://localhost:5173 , /api proxied to :8080
 - Audit log: logins, link / category writes, imports, settings changes, backups; filterable and paginated
 - Health endpoint: `GET /api/v1/health`
 
-> All six core modules (link navigation, toolbox, command generator, network topology, inspection, AI assistant) are available; MCP Server, Webhook notifications, AI inspection summaries and other P1 items will follow.
+> All six core modules (link navigation, toolbox, command generator, network topology, inspection, AI assistant) are available, plus the new config backup module; MCP Server, Webhook notifications, AI inspection summaries and other P1 items will follow.
 
 ## M2 — Command Generator (`/commands`)
 
@@ -124,10 +134,12 @@ npm run dev        # http://localhost:5173 , /api proxied to :8080
   - Mouse-wheel zoom, drag empty space to pan, fit to view
   - Shift + drag to box-select, Shift + click to multi-select, Ctrl+C / Ctrl+V copy-paste, Delete to remove, Ctrl+Z / Ctrl+Y undo-redo (40 steps)
 - Node properties: name, type, vendor, model, management IP, linked platform link, tags, notes; quick actions: open linked page, copy IP, generate config
+- **Double-click a node** to rename the device inline (Enter / blur saves, Esc cancels; the input stays aligned with the node after zooming and does not shift the layout)
 - Edge properties: local / peer interface, bandwidth, aggregation group, label, description, color, thickness, dashed
 - Auto-save (1.2 s debounce) + explicit save + status hint; optimistic locking on version with conflict prompt ("reload / overwrite remote")
 - Status overlay: node status dot colored by the inspection result of its linked platform link
 - Topology → config generation: select a node → choose a template filtered by vendor → management IP, interfaces collected from links and node name are prefilled on the generate page
+- Topology → config backup: the "备份配置" button in the editor toolbar imports routers / switches / firewalls and Sangfor AC devices from the current topology into Config Backup (wireless APs, unsupported vendors and existing devices are skipped automatically)
 - Export: topology JSON, SVG image
 
 ## M4 — One-click Inspection (`/inspection`)
@@ -151,6 +163,24 @@ npm run dev        # http://localhost:5173 , /api proxied to :8080
 - Status write-back: linked targets update the link status dot (OK / WARN / FAIL) and checked time, reflected on the home page and topology status overlay
 
 > Known limitations: Webhook notifications, trend charts, optical power / asset serials, config-baseline diff and AI inspection summaries are planned (P1+ in the PRD). SSH / SNMP parsing targets common vendor outputs and has not been verified on real hardware yet — feedback welcome.
+
+## Config Backup (`/config-backups`)
+
+- New "配置备份" page in the top navigation, plus a shortcut from the topology editor; v1 focuses on three things: **pull configs, show which device failed and why, and keep downloadable historical versions**
+- Two backup modes:
+  - **SSH automatic backup**: Huawei, H3C, Cisco and Ruijie routers / switches / firewalls; disables paging and runs read-only commands such as `display current-configuration` / `show running-config`; never pushes or changes device configuration
+  - **Manual upload**: for devices such as Sangfor AC where config is exported from the web UI; export the file, then click "上传配置" on that device row and choose the file
+- Credentials: a read-only password or an SSH key pair generated in the UI (Ed25519 / RSA 4096; copy public key and fingerprint, or download the private key); secrets reuse the existing credential store with AES-256-GCM encryption at rest and are never displayed in plaintext; configure the public key or account as a read-only admin on the device
+- Devices & groups: name, group, protocol, vendor, type, model, management address, SSH port, read-only credential, notes, enabled; filter by group, search, batch-backup selected devices or back up all bound SSH devices
+- Topology import: "备份配置" in the topology editor detects Huawei / H3C / Cisco / Ruijie routers, switches and firewalls as SSH devices (management IP prefilled) and Sangfor AC as upload devices; optional group selection; idempotent (existing devices skipped) with per-node skip reasons; wireless APs, custom nodes and unsupported vendors are reported as skipped
+- Runs & version retention:
+  - Device list shows each device's latest status, failure reason and version count; the runs tab shows every device's status and error message (unreachable SSH, unbound credential, auth failure, command timeout, ...)
+  - Each snapshot records time, size, SHA-256 and source; download a single version or export all backups as one ZIP with `manifest.json` for offline archiving
+  - Identical content is not stored as a new version; each device keeps the latest **30 changed versions within 90 days**, and the **latest version is always kept**; manual uploads are deduplicated by content too
+- Security & scope:
+  - **Config files are stored in plaintext under the data volume's `config-backups/` directory** (no at-rest encryption in v1; the page also shows this notice); exported ZIPs contain plaintext configs too — protect the server and archive ZIPs offline regularly
+  - Thin wireless APs / unreachable management AC are not covered in v1; Sangfor AC uses manual upload
+  - SSH backups run inside the container, so the OpsDock host must be able to reach device management IPs; vendor commands follow common firmware outputs and were tested against a mock SSH server — feedback from real devices is welcome
 
 ## M5 — AI Assistant (`/ai`)
 
@@ -194,8 +224,8 @@ npm run dev        # http://localhost:5173 , /api proxied to :8080
 opsdock/
 ├── backend/                 # FastAPI backend
 │   ├── app/
-│   │   ├── routers/         # auth / links / tools / commands / topology / inspection / settings / audit / system
-│   │   ├── services/        # bookmarks, command rendering, inspection engine, scheduler, reports, crypto
+│   │   ├── routers/         # auth / links / tools / commands / topology / inspection / config_backup / settings / audit / system
+│   │   ├── services/        # bookmarks, command rendering, inspection engine, config backup engine, scheduler, reports, crypto
 │   │   ├── models.py        # SQLAlchemy models
 │   │   ├── schemas.py       # Pydantic schemas
 │   │   ├── security.py      # password hashing, session tokens
