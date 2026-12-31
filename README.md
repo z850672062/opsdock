@@ -57,7 +57,7 @@ docker compose up -d --build
 
 - 首次打开会提示**初始化管理员口令**（至少 6 位）。
 - 数据保存在 `./data`（SQLite 数据库、上传的图标、缓存与备份）。
-- Windows 版 Docker Desktop 如反复遇到 SQLite `database is locked`，建议按 [部署文档的命名卷方案](docs/DEPLOYMENT.md#9-常见问题) 把数据目录迁移到 Docker 命名卷。
+- Windows 版 Docker Desktop 如反复遇到 SQLite `database is locked`，建议按 [部署文档](docs/DEPLOYMENT.md) 的命名卷方案把数据目录迁移到 Docker 命名卷。
 - 如需更改配置：编辑 `.env` 后 `docker compose up -d`；所有变量见 [`.env.example`](.env.example)。
 
 ### 拉镜像 / 装依赖网络不畅时（国内网络常见）

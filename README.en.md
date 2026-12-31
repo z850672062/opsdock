@@ -57,7 +57,7 @@ docker compose up -d --build
 
 - The first visit asks you to **initialize an administrator passcode** (at least 6 characters).
 - Data lives in `./data` (SQLite database, uploaded icons, cache and backups).
-- On Windows Docker Desktop, if `database is locked` keeps appearing, migrate `./data` to a Docker named volume as described in the [deployment FAQ](docs/DEPLOYMENT.md#9-常见问题).
+- On Windows Docker Desktop, if `database is locked` keeps appearing, migrate `./data` to a Docker named volume as described in the [deployment guide](docs/DEPLOYMENT.md).
 - To change configuration, edit `.env` and run `docker compose up -d`; see [`.env.example`](.env.example) for all variables.
 
 ### Slow networks / registry mirrors (common in mainland China)
