@@ -2,7 +2,7 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [1.4.0] - 2027-01-01
 
 ### 新增
 
@@ -14,6 +14,10 @@
 ### 文档
 
 - 补充配置备份使用说明、安全边界与 Windows Docker Desktop 命名卷迁移建议；清理部署文档中的本机绝对路径示例
+
+### 验证
+
+- 后端测试扩充到 51 项并全部通过（新增 `backend/tests/test_config_backup.py` 10 项，含基于伪 SSH 服务端的真实拉取 / 认证失败 / 密钥登录测试）；前端 `vite build` 通过
 
 ## [1.3.5] - 2026-12-30
 
